@@ -889,22 +889,22 @@ window.FLOMA_PLATFORM = {
     }
   },
   "voice_test": {
-    "_comment": "Step 81 (Floma PC): Settings' instant voice test - the chosen voice's reaction clip, then a spoken line, and what's wrong when nothing is heard.",
+    "_comment": "Step 81 (Floma PC): Settings' instant voice test - the chosen voice's reaction clip, then a spoken line, and what's wrong when nothing is heard. Step 84: the line mixes Hebrew and English and the readout names the exact voice (AvriNeural / HilaNeural, or the offline fallback).",
     "texts": {
       "HEBREW": {
         "button": "🔊 בדיקת שמע מיידית (Test Voice)",
         "running": "בודק את השמע…",
-        "line": "בדיקת שמע: ככה {name} נשמע.",
+        "line": "בדיקת שמע: ככה {name} נשמע, גם כשאני אומר Machine Learning או Python באמצע משפט.",
         "device_ok": "✓ התקן שמע: נמצאו {count} יציאות שמע",
         "device_none": "✗ לא נמצאה יציאת שמע ב-Windows - חברו רמקולים או אוזניות, ובדקו את הגדרות הקול של Windows.",
         "clip_ok": "✓ קליפ התגובה הושמע: {clip}",
         "clip_none": "• לקול הזה אין קליפי תגובה (הם קיימים רק בסגנון Vax של טובי) - עובר ישר לקריאה.",
         "clip_failed": "✗ קליפ התגובה {clip} לא הושמע ({reason}).",
-        "speech": "✓ שורת הבדיקה נשלחה לקול: {voice}",
-        "voice_windows": "הקול של Windows",
+        "speech": "✓ שורת הבדיקה הוקראה בקול: {voice}",
+        "voice_windows": "Offline Fallback - הקולות של Windows ({he} לעברית, {en} לאנגלית)",
+        "voice_neural": "{voice} (קול טבעי של Microsoft)",
         "voice_eleven": "ElevenLabs",
-        "voice_clone": "הקול המשובט שלך",
-        "hebrew_voice_ok": "✓ קול עברי מותקן ב-Windows: {name}",
+        "hebrew_voice_ok": "✓ קול עברי לגיבוי הלא מקוון מותקן ב-Windows: {name}",
         "hebrew_voice_none": "✗ אין קול עברי מותקן ב-Windows, אז טקסט בעברית לא יוקרא נכון. התקנה: הגדרות Windows ← זמן ושפה ← דיבור ← הוספת קולות ← עברית.",
         "voices_unknown": "• לא הצלחתי לבדוק אילו קולות מותקנים ב-Windows.",
         "speak_off": "• הקראת התשובות כבויה (המתג למעלה) - הבדיקה עובדת בכל זאת, אבל התשובות לא יוקראו.",
@@ -914,17 +914,17 @@ window.FLOMA_PLATFORM = {
       "ENGLISH": {
         "button": "🔊 Instant voice test (Test Voice)",
         "running": "Testing the audio…",
-        "line": "Voice test: this is how {name} sounds.",
+        "line": "Voice test: this is how {name} sounds, even with words like Machine Learning and Python.",
         "device_ok": "✓ Audio device: {count} audio outputs found",
         "device_none": "✗ Windows has no audio output - connect speakers or headphones and check Windows' sound settings.",
         "clip_ok": "✓ The reaction clip played: {clip}",
         "clip_none": "• This voice has no reaction clips (only Toby's Vax style has them) - straight to speech.",
         "clip_failed": "✗ The reaction clip {clip} didn't play ({reason}).",
-        "speech": "✓ The test line went to the voice: {voice}",
-        "voice_windows": "Windows' voice",
+        "speech": "✓ The test line was read by: {voice}",
+        "voice_windows": "Offline Fallback - Windows' voices ({he} for Hebrew, {en} for English)",
+        "voice_neural": "{voice} (Microsoft natural voice)",
         "voice_eleven": "ElevenLabs",
-        "voice_clone": "your cloned voice",
-        "hebrew_voice_ok": "✓ A Hebrew voice is installed in Windows: {name}",
+        "hebrew_voice_ok": "✓ A Hebrew voice for the offline fallback is installed in Windows: {name}",
         "hebrew_voice_none": "✗ No Hebrew voice is installed in Windows, so Hebrew text won't be read correctly. To add one: Windows Settings → Time & language → Speech → Add voices → Hebrew.",
         "voices_unknown": "• I couldn't check which voices Windows has.",
         "speak_off": "• Reading replies aloud is off (the switch above) - the test works anyway, but replies won't be read.",
@@ -933,99 +933,47 @@ window.FLOMA_PLATFORM = {
       }
     }
   },
-  "voice_clone": {
-    "_comment": "Step 80 (Floma PC only; the web app and Android stay lightweight and never bundle voice models): replies read aloud in a voice cloned locally from the user's OWN reference recordings. Consent first: references come only from <LOCALAPPDATA>/Floma/PCCompanion/voices/my_voice (files the user puts there) and are used only after the user confirms in Settings that the voice is theirs or used with explicit permission; the app's bundled clips (Toby's and the Vax style's - a voice actor's recordings) are never used as a reference, by path or by content. Backend: XTTS-v2 through the Coqui TTS package, when the user installed it and downloaded the model themselves (the app never installs it or accepts its licence); its languages only (no Hebrew). Without it, the standard voice with a pitch close to the reference's (an approximation, not a clone). Synthesis runs on one background worker; at fast_load% load or more, past timeout_ms, on any error, or for an unsupported language, the standard voice reads it - silently. Clips are cached by text hash in <LOCALAPPDATA>/Floma/PCCompanion/tts_cache (least recently used first out, cache_mb at most), so a repeated phrase plays at once even under load.",
-    "folder": "my_voice",
-    "extensions": [
-      ".wav",
-      ".mp3"
-    ],
-    "min_seconds": 3,
-    "max_seconds": 30,
-    "ideal_seconds": 10,
-    "min_mp3_kb": 30,
-    "max_mp3_mb": 20,
-    "fast_load": 70,
-    "timeout_ms": 20000,
-    "max_chars": 600,
-    "cache_mb": 200,
-    "xtts": {
-      "model": "tts_models/multilingual/multi-dataset/xtts_v2",
-      "model_dir": "tts_models--multilingual--multi-dataset--xtts_v2",
-      "languages": [
-        "en",
-        "es",
-        "fr",
-        "de",
-        "it",
-        "pt",
-        "pl",
-        "tr",
-        "ru",
-        "nl",
-        "cs",
-        "ar",
-        "zh-cn",
-        "ja",
-        "hu",
-        "ko",
-        "hi"
-      ]
+  "neural_tts": {
+    "_comment": "Step 84 (Floma PC only): replies read aloud by Microsoft's free neural voices (the edge-tts package: no API key, internet needed). Each persona has a Hebrew voice that also says the English words inside a Hebrew sentence naturally, and an English voice for sentences with no Hebrew at all. Every clip is kept in tts_cache (text + voice + rate + volume), so a repeat plays at once and offline. Without internet (or after a failure, for retry_after_s) Windows' own voices read it, split by script: Hebrew runs by the Hebrew voice, English runs by the English one. Only the reply's text is sent, to Microsoft's speech service.",
+    "voices": {
+      "toby": {
+        "HEBREW": "he-IL-AvriNeural",
+        "ENGLISH": "en-US-AndrewNeural"
+      },
+      "floma": {
+        "HEBREW": "he-IL-HilaNeural",
+        "ENGLISH": "en-US-AriaNeural"
+      }
     },
-    "pitch_hz": [
-      [
-        100,
-        -2
-      ],
-      [
-        130,
-        -1
-      ],
-      [
-        185,
-        0
-      ],
-      [
-        230,
-        1
-      ]
-    ],
+    "default_persona": "floma",
+    "offline_voices": {
+      "he": "Asaf",
+      "en": "Zira"
+    },
+    "timeout_ms": 15000,
+    "connect_timeout_s": 5,
+    "retry_after_s": 120,
+    "cache_mb": 200,
     "texts": {
       "HEBREW": {
-        "title": "קול משובט מההקלטות שלי",
-        "enable": "הקראת התשובות בקול משובט מההקלטות שלי (מקומי)",
-        "consent": "אני מאשר/ת שההקלטות בתיקייה הן של הקול שלי, או של מי שנתן לי הסכמה מפורשת להשתמש בקולו",
-        "consent_needed": "כדי להפעיל, יש לאשר קודם את ההסכמה.",
-        "confirm": "אני מאשר/ת",
-        "hint": "שימו בתיקייה הקלטה נקייה אחת או יותר (WAV או MP3, 3-30 שניות, דיבור ברור בלי רעש או מוזיקה). קליפי התגובה המובנים - כולל של סגנון Vax - לעולם לא משמשים לשיבוט.",
-        "open_folder": "פתח את תיקיית ההקלטות",
-        "reference": "הקלטת הייחוס:",
-        "none_found": "אין עדיין הקלטות בתיקייה.",
-        "backend_on": "מנוע השיבוט: XTTS-v2, על המחשב הזה.",
-        "backend_no_model": "החבילה TTS מותקנת, אבל המודל XTTS-v2 עוד לא הורד - הקראה בקול הרגיל.",
-        "backend_off": "XTTS-v2 לא מותקן - הקראה בקול הרגיל, עם גובה צליל קרוב להקלטה שלך (התקנה ידנית: pip install TTS).",
-        "hebrew_note": "XTTS-v2 לא תומך בעברית: תשובות בעברית נקראות בקול הרגיל.",
-        "cache": "מטמון: {count} קטעים, {mb} MB",
-        "clear_cache": "ניקוי המטמון",
-        "cleared": "מטמון הקול נוקה"
+        "title": "קולות טבעיים",
+        "enable": "קולות טבעיים של Microsoft (דורש אינטרנט)",
+        "hint": "התשובות מוקראות בקול עצבי טבעי: טובי - Avri (ובאנגלית Andrew), פלומה - Hila (ובאנגלית Aria). מילים באנגלית בתוך משפט בעברית נאמרות בטבעיות. נשלח רק טקסט התשובה, לשירות הדיבור של Microsoft; בלי אינטרנט - הקולות של Windows (Asaf לעברית, Zira לאנגלית).",
+        "active": "הקול הפעיל: {he} (עברית) · {en} (אנגלית)",
+        "cache": "מטמון הקול: {count} קטעים · {size}",
+        "clear_cache": "ניקוי מטמון הקול",
+        "cleared": "מטמון הקול נוקה",
+        "off": "• הקולות הטבעיים כבויים - הקולות של Windows קוראים."
       },
       "ENGLISH": {
-        "title": "A voice cloned from my recordings",
-        "enable": "Read replies in a voice cloned from my recordings (local)",
-        "consent": "I confirm the recordings in the folder are my own voice, or of someone who gave me explicit permission to use their voice",
-        "consent_needed": "To turn it on, confirm the consent first.",
-        "confirm": "I confirm",
-        "hint": "Put one or more clean recordings in the folder (WAV or MP3, 3-30 seconds, clear speech without noise or music). The built-in reaction clips - the Vax style's included - are never used for cloning.",
-        "open_folder": "Open the recordings folder",
-        "reference": "Reference recording:",
-        "none_found": "No recordings in the folder yet.",
-        "backend_on": "Cloning engine: XTTS-v2, on this PC.",
-        "backend_no_model": "The TTS package is installed, but the XTTS-v2 model isn't downloaded yet - the standard voice reads.",
-        "backend_off": "XTTS-v2 isn't installed - the standard voice reads, with a pitch close to your recording (to install by hand: pip install TTS).",
-        "hebrew_note": "XTTS-v2 has no Hebrew: Hebrew replies are read in the standard voice.",
-        "cache": "Cache: {count} clips, {mb} MB",
-        "clear_cache": "Clear the cache",
-        "cleared": "The voice cache was cleared"
+        "title": "Natural voices",
+        "enable": "Microsoft's natural voices (needs internet)",
+        "hint": "Replies are read by a natural neural voice: Toby - Avri (Andrew in English), Floma - Hila (Aria in English). English words inside a Hebrew sentence sound natural. Only the reply's text is sent, to Microsoft's speech service; without internet, Windows' voices read it (Asaf for Hebrew, Zira for English).",
+        "active": "Active voice: {he} (Hebrew) · {en} (English)",
+        "cache": "Voice cache: {count} clips · {size}",
+        "clear_cache": "Clear the voice cache",
+        "cleared": "The voice cache was cleared",
+        "off": "• Natural voices are off - Windows' voices read the replies."
       }
     }
   },
