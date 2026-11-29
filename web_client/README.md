@@ -218,6 +218,8 @@ node web_client\check_web_code_vault.js            # Step 72: @code - languages 
 node web_client\check_web_bot_sessions.js          # Step 76: the PC's bot connections, open-login / test via the PC, @phone results from the PC
 node web_client\check_web_math_tutor.js            # Step 78: @calc's math tutor - three syllabi, Auto-Switch, verification-first request, copy
 node web_client\check_web_reasoning.js             # Step 79: deep / fast tiers, the load fallback, the lesson chip & @lesson, the Socratic tutor
+node web_client\check_web_rendering.js             # Step 82: Markdown + KaTeX in replies, RTL Hebrew with LTR math / code, copy buttons, sanitized
+node persona-tests\check_web_rich.js               # Step 82: rich_text.js against the shared rich_text cases
 node web_client\check_web_accounts.js              # Step 75: sign-in screen, registration rules, PBKDF2 records, legacy import, isolation, sign-out
 node web_client\check_web_memory_hub.js            # Step 74: status badges, lossless queue via Firebase, dashboard, search, backup/restore, focus sync
 node web_client\check_web_load.js                  # Step 73: load meter, fail-safe (voice off at 85% for 10 s), Vax voice style + Firebase sync

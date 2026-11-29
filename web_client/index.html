@@ -10,12 +10,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Floma">
-  <meta name="floma-build" content="1.77.0-7a2ce1ffcf20-204944c1">
+  <meta name="floma-build" content="1.78.0-51d92b4f167c-2da7f30e">
   <title>Floma</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=71c418f008">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=5eefe63104">
-  <link rel="stylesheet" href="styles.css?v=66fed5abd0">
+  <link rel="stylesheet" href="styles.css?v=811f99dcc2">
+  <!-- Step 82: math in replies (KaTeX, vendored - no CDN). -->
+  <link rel="stylesheet" href="vendor/katex/katex.min.css?v=c81bdda724">
 </head>
 <body>
   <!-- Step 75: כניסה / פתיחת משתמש חדש (account.js), whenever no session is active. -->
@@ -340,9 +342,9 @@
   </dialog>
 
   <!-- The Floma platform and its assistant personas, shared with Android and the desktop app. -->
-  <script src="../persona/floma_platform.js?v=785c62ab8d"></script>
+  <script src="../persona/floma_platform.js?v=202c32f60f"></script>
   <script src="../persona/personas.js?v=76720a2a25"></script>
-  <script src="../persona/system_guide.js?v=c7a2b199f3"></script>
+  <script src="../persona/system_guide.js?v=3469932baa"></script>
   <script src="core.js?v=a3da26e327"></script>
   <script src="account.js?v=48513a5c52"></script>
   <script src="memory.js?v=a5fe00759b"></script>
@@ -361,6 +363,11 @@
   <script src="calc_academic.js?v=708925087c"></script>
   <script src="skills.js?v=268e18a260"></script>
   <script src="update.js?v=dc7b6934b3"></script>
-  <script src="app.js?v=a0399c83ed"></script>
+  <!-- Step 82: Markdown + math in replies, offline: marked, DOMPurify and KaTeX (web_client/vendor), and rich_text.js. -->
+  <script src="vendor/marked.umd.js?v=d7931d1cd7"></script>
+  <script src="vendor/purify.min.js?v=40cff492b5"></script>
+  <script src="vendor/katex/katex.min.js?v=e8d8855059"></script>
+  <script src="rich_text.js?v=1585aff61f"></script>
+  <script src="app.js?v=1d396396b5"></script>
 </body>
 </html>

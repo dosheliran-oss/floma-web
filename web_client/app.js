@@ -351,7 +351,12 @@
     const notice = Boolean(message.notice || message.error);
     bubble.className = `bubble ${message.role === "user" ? "user" : "toby"}${message.local ? " local" : ""}${notice ? " notice" : ""}`;
     bubble.dir = "auto";
-    bubble.textContent = message.text; // never innerHTML: replies are untrusted text
+    // Step 82: a model reply (or the @calc tutor's) with Markdown or math is drawn rich - marked + KaTeX, then
+    // DOMPurify, so nothing it writes can run; everything else stays plain text.
+    const richReply = message.role === "assistant" && !notice && (!message.local || message.tutor)
+      && window.FlomaRichText && window.FlomaRichText.rich(message.text);
+    if (richReply) renderRich(bubble, message.text);
+    else bubble.textContent = message.text; // never innerHTML for plain text: replies are untrusted
     if (message.document) bubble.prepend(documentChip(message.document));
     if (message.image && message.image.startsWith("data:image/")) {
       const picture = document.createElement("img");
@@ -1530,6 +1535,116 @@
       if (!(e instanceof Core.AiError)) console.error(e); // a bug: still answered kindly below
       handleFailure(e instanceof Core.AiError ? e.kind : "BAD_RESPONSE", trimmed, Boolean(image), Boolean(doc));
     }
+  }
+
+  // --- Step 82: Markdown and math in replies (marked + DOMPurify + KaTeX, all in web_client/vendor) ----------------
+
+  const RichText = window.FlomaRichText;
+  let richReady = false;
+  const escapeHtml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  /** KaTeX's HTML for [tex]; without KaTeX (or for what it can't read), the same Unicode the PC and Android show. */
+  function mathHtml(tex, displayMode) {
+    try {
+      if (window.katex) return window.katex.renderToString(tex, { throwOnError: false, displayMode, output: "html", strict: "ignore" });
+    } catch (e) {
+      // falls through to the Unicode form
+    }
+    return escapeHtml(RichText.toUnicode(tex));
+  }
+
+  function setupMarked() {
+    if (richReady || !window.marked) return;
+    richReady = true;
+    window.marked.use({
+      gfm: true,
+      breaks: true,
+      extensions: [
+        {
+          name: "mathBlock",
+          level: "block",
+          start(src) {
+            const m = src.match(/\n[ \t]*(\$\$|\\\[)/); // a later line that starts with $$ (marked passes the text after its first character)
+            return m ? m.index + m[0].length - m[1].length : undefined;
+          },
+          tokenizer(src) {
+            const m = /^[ \t]*\$\$([\s\S]+?)\$\$|^[ \t]*\\\[([\s\S]+?)\\\]/.exec(src);
+            if (m) return { type: "mathBlock", raw: m[0], text: (m[1] !== undefined ? m[1] : m[2]).trim() };
+            return undefined;
+          },
+          renderer(token) {
+            return `<div class="math-block" dir="ltr">${mathHtml(token.text, true)}</div>`;
+          },
+        },
+        {
+          name: "mathInline",
+          level: "inline",
+          start(src) {
+            const m = src.match(/\$|\\\(/);
+            return m ? m.index : undefined;
+          },
+          tokenizer(src) {
+            let m = /^\\\(([\s\S]+?)\\\)/.exec(src);
+            if (m) return { type: "mathInline", raw: m[0], text: m[1].trim() };
+            m = /^\$\$([^$]+?)\$\$/.exec(src);
+            if (m) return { type: "mathInline", raw: m[0], text: m[1].trim() };
+            m = /^\$(?! )((?:\\.|[^\\$\n])+?)(?<! )\$(?!\d)/.exec(src); // no space inside the $s, no digit after
+            if (m) return { type: "mathInline", raw: m[0], text: m[1] };
+            return undefined;
+          },
+          renderer(token) {
+            return `<span class="math" dir="ltr">${mathHtml(token.text, false)}</span>`;
+          },
+        },
+      ],
+      renderer: {
+        code(token) {
+          const lang = (token.lang || "").split(/\s/)[0];
+          return `<pre class="code-block" dir="ltr"><code${lang ? ` data-lang="${escapeHtml(lang)}"` : ""}>${escapeHtml(token.text)}</code></pre>`;
+        },
+        codespan(token) {
+          return `<code dir="ltr">${escapeHtml(token.text)}</code>`;
+        },
+      },
+    });
+  }
+
+  /** [bubble] gets [text] as sanitized rich HTML: every block dir="auto" (Hebrew right-to-left, English left-to-right),
+   * math and code isolated left-to-right, a copy button on each code block and "העתק טקסט נקי / OneNote" below. */
+  function renderRich(bubble, text) {
+    setupMarked();
+    const html = window.marked ? window.marked.parse(text) : escapeHtml(text);
+    const clean = window.DOMPurify ? window.DOMPurify.sanitize(html) : escapeHtml(text);
+    const body = document.createElement("div");
+    body.className = "rich";
+    body.innerHTML = clean;
+    for (const el of body.querySelectorAll("p, li, h1, h2, h3, h4, h5, h6, blockquote, td, th")) el.dir = "auto";
+    for (const a of body.querySelectorAll("a[href]")) {
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+    }
+    for (const pre of body.querySelectorAll("pre")) {
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "copy-code";
+      copy.textContent = RichText.text("copy_code", lang());
+      copy.addEventListener("click", async () => {
+        await copyText(pre.textContent.replace(copy.textContent, ""));
+        showToast(RichText.text("copied_code", lang()));
+      });
+      pre.prepend(copy);
+    }
+    bubble.classList.add("rich-bubble");
+    bubble.append(body);
+    const cleanCopy = document.createElement("button");
+    cleanCopy.type = "button";
+    cleanCopy.className = "copy-details copy-clean";
+    cleanCopy.textContent = RichText.text("copy_clean", lang());
+    cleanCopy.addEventListener("click", async () => {
+      await copyText(RichText.plain(text));
+      showToast(RichText.text("copied_clean", lang()));
+    });
+    bubble.append(cleanCopy);
   }
 
   /** The launcher's details (names, phone formats, search tiers) to the clipboard. */

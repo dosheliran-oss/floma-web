@@ -13,7 +13,7 @@
 self.window = self; // the persona files assign window.FLOMA_PLATFORM / FLOMA_PERSONAS
 importScripts("../persona/floma_platform.js", "../persona/personas.js");
 
-const CACHE = "floma-web-v11";
+const CACHE = "floma-web-v12";
 const AVATAR_DIR = "../app/src/main/res/drawable-nodpi/";
 const SHELL = [
   "./",
@@ -37,6 +37,11 @@ const SHELL = [
   "resource_guard.js",
   "documents.js",
   "update.js",
+  "vendor/marked.umd.js",
+  "vendor/purify.min.js",
+  "vendor/katex/katex.min.js",
+  "vendor/katex/katex.min.css",
+  "rich_text.js",
   "app.js",
   "manifest.json",
   "icons/icon-192.png",
