@@ -51,6 +51,7 @@ without it the assistant answers in local mode.
 | Web search (Google Search grounding, sources) | ✅ | ✅ |
 | PC companion, phone actions, contacts | ❌ Toby says he's in the browser and which Floma app can do it | ✅ |
 | Long-term memory shared through Firebase (Settings → Shared memory) | ✅ | ✅ |
+| Local-first autonomy (no Gemini), the multi-task planner, auto-memory, the cloud storage meter (Step 83) | ✅ (the local engine) | ✅ (the local engine) |
 | SambaNova backup | ❌ | ✅ |
 | Dictation and Toby's voice | ✅ (Web Speech API) | ✅ |
 | Floating avatar over other apps | ❌ | ✅ |
@@ -219,6 +220,7 @@ node web_client\check_web_bot_sessions.js          # Step 76: the PC's bot conne
 node web_client\check_web_math_tutor.js            # Step 78: @calc's math tutor - three syllabi, Auto-Switch, verification-first request, copy
 node web_client\check_web_reasoning.js             # Step 79: deep / fast tiers, the load fallback, the lesson chip & @lesson, the Socratic tutor
 node web_client\check_web_rendering.js             # Step 82: Markdown + KaTeX in replies, RTL Hebrew with LTR math / code, copy buttons, sanitized
+node web_client\check_web_autonomy.js              # Step 83: local-first autonomy (no Gemini, source badges), the planner, auto-memory, the storage meter
 node persona-tests\check_web_rich.js               # Step 82: rich_text.js against the shared rich_text cases
 node web_client\check_web_accounts.js              # Step 75: sign-in screen, registration rules, PBKDF2 records, legacy import, isolation, sign-out
 node web_client\check_web_memory_hub.js            # Step 74: status badges, lossless queue via Firebase, dashboard, search, backup/restore, focus sync

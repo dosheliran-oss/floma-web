@@ -925,6 +925,8 @@ button.danger { background: transparent; color: var(--error); border: 1px solid 
 }
 /* @translate (Step 63): the small direction line under a translation */
 .bubble-caption { display: block; margin-top: 6px; color: var(--muted); font-size: 0.75rem; }
+/* Step 83: which brain answered (Gemini / Ollama / the independent local engine). */
+.bubble-source { display: block; margin-top: 4px; color: var(--muted); font-size: 0.7rem; opacity: 0.85; }
 
 /* Step 72: quick-reply chips under a skill's reply (@code's languages and titles). */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -1013,3 +1015,13 @@ button.danger { color: #f85149; border-color: #f85149; }
   border: 1px solid var(--primary); border-radius: 999px; background: transparent; color: var(--primary); padding: 1px 8px; }
 .rich .math { unicode-bidi: isolate; direction: ltr; }
 .rich .math-block { direction: ltr; text-align: center; overflow-x: auto; overflow-y: hidden; margin: 0.4em 0; }
+
+/* Step 83: מד נפח זיכרון בענן - green below 70%, orange 70-89%, red from 90% (skills_registry.js "autonomy"). */
+.storage-meter { margin-top: 12px; }
+.storage-meter h4 { margin: 0 0 6px; font-size: 0.9rem; }
+#storageBar { --store: #3fb950; width: 100%; height: 8px; accent-color: var(--store); }
+#storageBar[data-level="warn"] { --store: #f0883e; }
+#storageBar[data-level="full"] { --store: #f85149; }
+#storageBar::-webkit-progress-bar { background: var(--surface2, #2a2f3a); border-radius: 4px; }
+#storageBar::-webkit-progress-value { background: var(--store); border-radius: 4px; }
+#storageBar::-moz-progress-bar { background: var(--store); border-radius: 4px; }

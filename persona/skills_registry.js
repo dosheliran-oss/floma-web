@@ -3141,5 +3141,175 @@ window.FLOMA_SKILLS = {
     "ENGLISH": "📚 Lesson summary · ready for OneNote"
    }
   }
+ },
+ "autonomy": {
+  "_comment": "Step 83: local-first autonomy (skills.py plan_tasks / extract_facts / storage_meter, ported to skills.js and Skills.kt - the shared \"autonomy\" cases). plan_tasks splits a compound message on its connectors into sub-tasks - calc (the local solver can compute it), memory (\"תזכור ש...\"), reminder (\"תזכיר לי...\": saved in the ledger's schedules, no notification), lesson (\"סכם...\") and chat - and plans only when there are at least two and one of them runs locally. extract_facts finds what is worth keeping in a message (an exam with a date, a weak study topic, an explicit note) for the memory ledger, without any model. storage_meter is the cloud / memory storage meter's arithmetic (integers only, so every platform shows the same numbers).",
+  "prefixes": "ובהלכמש",
+  "connectors": [
+   " וגם ",
+   " ואז ",
+   " בנוסף ",
+   " ובנוסף ",
+   " וחוץ מזה ",
+   " ואחר כך ",
+   " and also ",
+   " and then ",
+   " also, ",
+   " plus ",
+   "; "
+  ],
+  "min_task_chars": 3,
+  "memory_cues": [
+   "תזכור ש",
+   "תזכרי ש",
+   "תזכור כי",
+   "תרשום ש",
+   "תרשמי ש",
+   "רשום ש",
+   "רשמי ש",
+   "שמור ש",
+   "תשמור ש",
+   "תשמרי ש",
+   "remember that",
+   "note that",
+   "save that",
+   "keep in mind that"
+  ],
+  "reminder_cues": [
+   "תזכיר לי",
+   "תזכירי לי",
+   "remind me to",
+   "remind me"
+  ],
+  "lesson_cues": [
+   "סכם",
+   "תסכם",
+   "סכמי",
+   "תסכמי",
+   "סיכום של",
+   "summarize",
+   "summarise"
+  ],
+  "exam_words": [
+   "מבחן",
+   "המבחן",
+   "בחינה",
+   "הבחינה",
+   "מועד א",
+   "מועד ב",
+   "בוחן",
+   "הבוחן",
+   "exam",
+   "test",
+   "quiz",
+   "midterm",
+   "final"
+  ],
+  "date_pattern": "\\d{1,2}[./]\\d{1,2}(?:[./]\\d{2,4})?",
+  "weak_cues": [
+   "אני חלש ב",
+   "אני חלשה ב",
+   "קשה לי ב",
+   "קשה לי עם",
+   "אני מתקשה ב",
+   "אני מתקשה עם",
+   "אני לא מבין את",
+   "אני לא מבינה את",
+   "לא הבנתי את",
+   "i'm weak at",
+   "i am weak at",
+   "i struggle with",
+   "i don't understand"
+  ],
+  "max_topic_words": 6,
+  "categories": {
+   "exam": "schedules",
+   "reminder": "schedules",
+   "weak": "notes",
+   "note": "notes"
+  },
+  "fact_templates": {
+   "exam": {
+    "HEBREW": "{text}",
+    "ENGLISH": "{text}"
+   },
+   "weak": {
+    "HEBREW": "נושא לחיזוק בלימודים: {text}",
+    "ENGLISH": "A study topic to strengthen: {text}"
+   },
+   "note": {
+    "HEBREW": "{text}",
+    "ENGLISH": "{text}"
+   },
+   "reminder": {
+    "HEBREW": "תזכורת: {text}",
+    "ENGLISH": "Reminder: {text}"
+   }
+  },
+  "quota_mb": 1024,
+  "levels": [
+   [
+    70,
+    "ok"
+   ],
+   [
+    90,
+    "warn"
+   ]
+  ],
+  "texts": {
+   "HEBREW": {
+    "plan_head": "🧩 פיצלתי את הבקשה ל-{count} משימות:",
+    "task_calc": "🧮 {text} → {result}",
+    "task_calc_failed": "🧮 {text} - לא הצלחתי לחשב את זה מקומית",
+    "task_memory": "📝 נשמר בריכוז המידע: {text}",
+    "task_reminder": "⏰ נשמר כתזכורת בריכוז המידע (בלי התראה): {text}",
+    "task_chat": "💬 עונה עכשיו על: {text}",
+    "task_lesson": "📚 מסכם עכשיו: {text}",
+    "facts_head": "📝 שמרתי בריכוז המידע:",
+    "facts_hint": "(אפשר לערוך או למחוק בהגדרות ← סיכום זיכרון)",
+    "local_first": "מצב עצמאות מקומית (Local-First Autonomy)",
+    "local_first_hint": "Gemini לא נקרא בכלל: במחשב עונים Ollama והמודל המקומי, ובלעדיהם - המנוע המקומי העצמאי (שעה, תאריך, זיכרון, כלים ומיומנויות).",
+    "source_gemini": "Gemini",
+    "source_ollama": "Ollama · {model}",
+    "source_local": "מנוע מקומי עצמאי",
+    "meter_title": "מד נפח זיכרון בענן",
+    "meter_ledger": "ריכוז מידע",
+    "meter_chats": "שיחות",
+    "meter_persona": "הגדרות ומצב העוזר",
+    "meter_line": "{used} מתוך {quota} ({pct}%) - מכסת הסנכרון ב-Firebase (התוכנית החינמית)",
+    "meter_parts": "{ledger} · {chats} · {persona}",
+    "meter_drive": "Google Drive: לא מחובר - Floma לא מתחברת לחשבון Google, ולכן מוצג נפח הסנכרון שלך ב-Firebase.",
+    "meter_refresh": "רענון",
+    "meter_warn": "⚠️ מתקרב למכסה",
+    "meter_full": "⛔ כמעט מלא"
+   },
+   "ENGLISH": {
+    "plan_head": "🧩 I split the request into {count} tasks:",
+    "task_calc": "🧮 {text} → {result}",
+    "task_calc_failed": "🧮 {text} - couldn't compute this locally",
+    "task_memory": "📝 Saved to the memory ledger: {text}",
+    "task_reminder": "⏰ Saved as a reminder in the memory ledger (no notification): {text}",
+    "task_chat": "💬 Answering now: {text}",
+    "task_lesson": "📚 Summarizing now: {text}",
+    "facts_head": "📝 Saved to the memory ledger:",
+    "facts_hint": "(edit or delete them in Settings → Memory summary)",
+    "local_first": "Local-First Autonomy",
+    "local_first_hint": "Gemini is never called: on the PC Ollama and the local model answer, and without them the independent local engine (time, date, memory, tools and skills).",
+    "source_gemini": "Gemini",
+    "source_ollama": "Ollama · {model}",
+    "source_local": "Independent local engine",
+    "meter_title": "Cloud memory storage",
+    "meter_ledger": "Memory ledger",
+    "meter_chats": "Chats",
+    "meter_persona": "Settings & assistant state",
+    "meter_line": "{used} of {quota} ({pct}%) - your Firebase sync quota (free plan)",
+    "meter_parts": "{ledger} · {chats} · {persona}",
+    "meter_drive": "Google Drive: not connected - Floma doesn't sign in to a Google account, so your Firebase sync footprint is shown.",
+    "meter_refresh": "Refresh",
+    "meter_warn": "⚠️ Getting close to the quota",
+    "meter_full": "⛔ Almost full"
+   }
+  }
  }
 };

@@ -503,6 +503,16 @@
     }
   }
 
+  /** Step 83: the ledger's size in Firebase - the UTF-8 bytes of every topic node as a push writes it. */
+  function footprint() {
+    const encoder = new TextEncoder();
+    let total = 0;
+    for (const [key, items] of Object.entries(state.items)) {
+      total += encoder.encode(JSON.stringify(Core.nodeFromItems(key, items, 0, DEVICE))).length;
+    }
+    return total;
+  }
+
   /** The saved facts by category key (Settings → "סיכום זיכרון"). */
   function facts() {
     const result = {};
@@ -527,6 +537,7 @@
         facts: Object.values(all).reduce((n, list) => n + list.length, 0), lastSaved: state.lastSaved };
     },
     facts,
+    footprint,
     pendingKeys: () => Object.keys(state.pending),
     onSaved(listener) { savedListeners.push(listener); },
     refreshOnStart: () => serial(refreshOnStartJob),

@@ -407,7 +407,7 @@
         const tag = document.createElement("span");
         tag.className = "tag";
         tag.textContent = `⚡ ${t("localMode")}`;
-        if (message.reason) tag.title = Core.errorLine(message.reason, lang())[0]; // why, without a red bubble
+        if (message.reason && message.reason !== "LOCAL_FIRST") tag.title = Core.errorLine(message.reason, lang())[0]; // why, without a red bubble
         footer.append(tag);
       }
       footer.append(speakButton(message.text));
@@ -467,6 +467,13 @@
       caption.textContent = message.caption;
       bubble.append(caption);
     }
+    if (message.source) { // Step 83: which brain answered
+      const source = document.createElement("small");
+      source.className = "bubble-source";
+      source.dir = "auto";
+      source.textContent = `⚙ ${message.source}`;
+      bubble.append(source);
+    }
     if (message.launcher) {
       const copy = document.createElement("button");
       copy.type = "button";
@@ -507,7 +514,7 @@
       empty.textContent = Core.greeting(lang(), state.settings.assistantName, persona());
       chat.append(empty);
     }
-    for (const message of state.messages) chat.append(renderMessage(message));
+    for (const message of state.messages) if (!message.hidden) chat.append(renderMessage(message)); // Step 83
     if (state.thinking) chat.append(typingIndicator());
     chat.scrollTop = chat.scrollHeight;
     $("send").disabled = state.thinking;
@@ -1103,6 +1110,7 @@
       renderChat();
       return;
     }
+    if (message.hidden) return; // Step 83: the planner's forwarded part goes to the model, not to the screen
     const chat = $("chat");
     const empty = chat.querySelector(".empty");
     if (empty) empty.remove();
@@ -1120,6 +1128,10 @@
    * question is still answered in local mode. Anything else (Google down, timeouts, quota, a refusal,
    * a garbled reply): the assistant answers in local mode, the reason only in the tag's tooltip.
    */
+  /** Step 83: the Gemini key a request may use - none in local-first mode (מצב עצמאות מקומית). */
+  const geminiKey = () => (state.settings.localFirst ? null : state.apiKey);
+  const autoText = (key, values) => Skills.autonomyText(key, lang(), undefined, values);
+
   function handleFailure(kind, question, hasImage, hasDocument) {
     if (KEY_PROBLEMS.includes(kind)) {
       // The key is optional: no pop-up. One note per chat (with an "Add key" button), then local mode.
@@ -1202,14 +1214,14 @@
       addMessage({ role: "assistant", text: Skills.translateText("no_text", lang()), local: true, skill: "translate" });
       return;
     }
-    if (!state.apiKey) {
+    if (!geminiKey()) {
       addMessage({ role: "assistant", text: Skills.translateText("no_model", lang()), local: true, skill: "translate" });
       return;
     }
     setThinking(true);
     setEmotion(Core.avatarFor("thinking"));
     try {
-      const text = await Core.translate(state.apiKey, request.system, request.text);
+      const text = await Core.translate(geminiKey(), request.system, request.text);
       setThinking(false);
       addMessage({ role: "assistant", text, local: true, skill: "translate", copy: true,
         caption: Skills.translateCaption(request, lang()) });
@@ -1228,8 +1240,12 @@
   async function sendTutor(query) {
     const chat = state.sessionId || null;
     if (tutorHistory.chat !== chat) tutorHistory = { chat, turns: [] }; // the tutor's context belongs to its chat
-    if (!state.apiKey) {
+    if (!geminiKey()) {
       const local = Skills.calcAnswer(query, lang());
+      if (state.settings.localFirst) { // Step 83: the independent local engine, no hint about a key
+        addMessage({ role: "assistant", text: local.text, local: true, skill: "calc", source: autoText("source_local") });
+        return;
+      }
       addMessage({ role: "assistant", text: `${local.text}\n\n${Skills.tutorText("no_model", lang())}`, local: true, skill: "calc" });
       return;
     }
@@ -1239,10 +1255,11 @@
     setThinking(true);
     setEmotion(Core.avatarFor("thinking"));
     try {
-      const text = await Core.tutor(state.apiKey, request.system, request.text, thinking);
+      const text = await Core.tutor(geminiKey(), request.system, request.text, thinking);
       setThinking(false);
       tutorHistory.turns = tutorHistory.turns.concat([{ q: query, a: text }]).slice(-Skills.tutorConfig().history_turns);
-      addMessage({ role: "assistant", text, local: true, skill: "calc", tutor: true, caption: Skills.tutorCaption(request, lang()) });
+      addMessage({ role: "assistant", text, local: true, skill: "calc", tutor: true, caption: Skills.tutorCaption(request, lang()),
+        source: autoText("source_gemini") });
       setEmotion(Core.avatarFor("action_done"));
     } catch (e) {
       setThinking(false);
@@ -1402,7 +1419,7 @@
 
   // --- Sending ---
 
-  async function send(text) {
+  async function send(text, forward = null) {
     if (state.thinking) return;
     const doc = state.pendingDocument;
     // The document's text goes to the model as context; the bubble shows a chip and the question.
@@ -1415,21 +1432,30 @@
     Voice.stopSpeaking(); // a new message interrupts Toby
     dictation.cancel(); // and late dictation results must not refill the cleared field
     if (image || doc) clearAttachment();
-    let lessonTurn = false; // Step 79: a lesson summary goes straight to the chat model, like a picture
-    if (!image && !doc) {
+    // Step 79: a lesson summary goes straight to the chat model, like a picture (Step 83: so does the planner's part).
+    let lessonTurn = Boolean(forward && forward.lesson);
+    if (!image && !doc && !forward) {
       // Skills (Step 60): an @ mention, a "switch to skill" phrase, the open chat's skill, or a question whose
       // triggers fit a skill that finds something (when automatic switching is on) - answered here, 0 tokens.
       const decision = Skills.resolve(trimmed, state.activeSkill, state.settings.autoSwitchSkills !== false);
+      const explicit = decision.activate || decision.deactivate; // an @ mention or a "switch to" phrase
+      // Step 83: a compound message is split and its local parts run here - before an automatic skill switch.
+      const tasks = explicit ? null : Skills.planTasks(trimmed);
+      if (tasks) {
+        runPlan(trimmed, tasks);
+        return;
+      }
       if (decision.skill === "lesson_summarizer" && decision.query) {
         if (decision.activate) setActiveSkill("lesson_summarizer");
         trimmed = decision.query;
         lessonTurn = true;
       } else if (decision.skill || decision.deactivate) {
         sendSkill(trimmed, decision);
+        if (!explicit) autoMemory(trimmed); // an exam date or a weak topic is kept whichever skill answers
         return;
       }
     }
-    const direct = Boolean(image || doc || lessonTurn);
+    const direct = Boolean(image || doc || lessonTurn || forward);
     const routed = Core.route(trimmed, state.settings);
     const seriousChange = routed.seriousChange;
     const route = direct ? { kind: "model", model: Core.MODELS.DEFAULT, webSearch: false } : routed.route;
@@ -1454,7 +1480,7 @@
     const launch = lookupRoute ? Launcher.plan(trimmed) : null;
     const buying = Boolean(launch && Launcher.buyKind(launch.kind));
     // With a Gemini key, an email address and a flight question are answered by Google Search first (Step 59).
-    const search = launch && state.apiKey ? Launcher.searchPrompt(trimmed, launch, lang()) : null;
+    const search = launch && geminiKey() ? Launcher.searchPrompt(trimmed, launch, lang()) : null;
     if (launch && (route.kind !== "model" || Launcher.firstKind(launch.kind) || (Catalog.restrictedNamed(trimmed).length && !buying)
         || (search && Launcher.searchKind(launch.kind)))) {
       if (search) await sendSearchFirst(trimmed, launch, search);
@@ -1463,16 +1489,16 @@
     }
     // The built-in catalog (catalog.js): weather, books, anime... read straight from their open APIs (0 tokens).
     // (The user's own sites come first, as on the desktop: a browser can't read them, so that path below says so.)
-    const ownSites = Sites.plan(trimmed, state.settings.querySites, Boolean(state.apiKey));
+    const ownSites = Sites.plan(trimmed, state.settings.querySites, Boolean(geminiKey()));
     let sources = !direct && route.kind === "model" && !ownSites.length
-      ? Catalog.route(trimmed, Sites.wantsLookup(trimmed), Boolean(state.apiKey)) : [];
+      ? Catalog.route(trimmed, Sites.wantsLookup(trimmed), Boolean(geminiKey())) : [];
     if (buying && !ownSites.length) {
       // Buying a book or a product (Step 58): the real answer first, the store links after it. A book is always
       // looked up in Open Library; with a Gemini key, Google Search answers the question itself.
       if (launch.kind === "books" && !sources.some((s) => s.id === "openlibrary")) {
         sources = [Catalog.byId("openlibrary"), ...sources].slice(0, window.FLOMA_SITES.rules.max_routed);
       }
-      if (state.apiKey) {
+      if (geminiKey()) {
         await sendBuying(trimmed, sources, launch);
         return;
       }
@@ -1496,20 +1522,24 @@
     }
 
     const sent = { role: "user", text: trimmed };
+    if (forward) sent.hidden = true; // Step 83: the planner's forwarded part
     if (image) sent.image = image.thumb;
     if (doc) {
       sent.document = { name: doc.name, pages: doc.pages, kind: doc.kind, chars: docContext.chars, truncated: docContext.truncated };
       sent.context = docContext.prompt;
     }
     addMessage(sent);
-    if (!direct && Sites.plan(trimmed, state.settings.querySites, Boolean(state.apiKey)).length
+    if (!direct) autoMemory(trimmed); // Step 83: an exam date, a weak topic or a note goes to the ledger by itself
+    if (!direct && Sites.plan(trimmed, state.settings.querySites, Boolean(geminiKey())).length
         && !state.messages.some((m) => m.reason === "SITES_NEED_DESKTOP")) {
       // Reading the user's sites needs the desktop engine (a browser can't fetch other sites): say so once.
       addMessage({ role: "assistant", text: window.FLOMA_PLATFORM.site_query.needs_desktop[lang()], local: true,
         notice: true, reason: "SITES_NEED_DESKTOP" });
     }
-    if (!state.apiKey) {
-      handleFailure("MISSING_KEY", trimmed, Boolean(image), Boolean(doc));
+    if (!geminiKey()) {
+      // Step 83: local-first autonomy answers with the independent local engine, without the key note.
+      if (state.settings.localFirst) answerOffline(trimmed, Boolean(image), Boolean(doc), "LOCAL_FIRST");
+      else handleFailure("MISSING_KEY", trimmed, Boolean(image), Boolean(doc));
       return;
     }
 
@@ -1521,12 +1551,12 @@
       // Step 79: the fast reflex or the deep synthesis & self-check tier (load, attachment, the chat's skill).
       const plan = Skills.reasoningPlan(trimmed, currentLoad(), Boolean(image || doc), state.activeSkill, recentTopics());
       // The shared notes come from the local copy, so a GitHub outage never delays or breaks a reply.
-      const reply = await Core.complete(state.apiKey, state.settings, history, route, Memory.notes(),
+      const reply = await Core.complete(geminiKey(), state.settings, history, route, Memory.notes(),
         image ? { mime: image.mime, data: image.data } : null, plan);
       setThinking(false);
       const caption = Skills.reasoningCaption(plan, lang());
       addMessage({ role: "assistant", text: reply.text, sources: reply.sources, searchWidget: reply.searchWidget,
-        ...(caption ? { caption } : {}) });
+        ...(caption ? { caption } : {}), source: autoText("source_gemini") });
       setEmotion(reply.emotion);
       say(reply.text);
       updateMemory();
@@ -1689,7 +1719,7 @@
     setEmotion(Core.avatarFor("thinking"));
     try {
       const history = state.messages.filter((m) => !m.local).map((m) => ({ role: m.role, text: m.context || m.text }));
-      const reply = await Core.complete(state.apiKey, state.settings, history,
+      const reply = await Core.complete(geminiKey(), state.settings, history,
         { kind: "model", model: Core.MODELS.RESEARCH, webSearch: true }, Memory.notes(), null);
       addMessage({ role: "assistant", text: reply.text, sources: reply.sources, searchWidget: reply.searchWidget });
       setEmotion(reply.emotion);
@@ -1719,7 +1749,7 @@
       const facts = results.flatMap((r) => r.lines.map((l) => `[${r.site.name}] ${l}`));
       const history = state.messages.filter((m) => !m.local).map((m) => ({ role: m.role, text: m.context || m.text }));
       history[history.length - 1] = { role: "user", text: Launcher.buySearchPrompt(text, launch, facts, lang()) };
-      const reply = await Core.complete(state.apiKey, state.settings, history,
+      const reply = await Core.complete(geminiKey(), state.settings, history,
         { kind: "model", model: Core.MODELS.RESEARCH, webSearch: true }, Memory.notes(), null);
       addMessage({ role: "assistant", text: reply.text, sources: reply.sources, searchWidget: reply.searchWidget });
       setEmotion(reply.emotion);
@@ -1779,12 +1809,12 @@
     const pending = sources.filter((s) => !Catalog.deviceReadable(s));
     try {
       const results = await Catalog.fetchFacts(text, sources, fetchText);
-      if (pending.length && state.apiKey) {
+      if (pending.length && geminiKey()) {
         const facts = results.flatMap((r) => r.lines.map((l) => `[${r.site.name}] ${l}`)).join("\n") || "(none)";
         const turn = window.FLOMA_PLATFORM.site_query.facts_template.replace("{facts}", facts).replace("{question}", text);
         const history = state.messages.filter((m) => !m.local).map((m) => ({ role: m.role, text: m.context || m.text }));
         history[history.length - 1] = { role: "user", text: turn };
-        const reply = await Core.complete(state.apiKey, state.settings, history,
+        const reply = await Core.complete(geminiKey(), state.settings, history,
           { kind: "model", model: Core.MODELS.RESEARCH, webSearch: true }, Memory.notes(), null);
         addMessage({ role: "assistant", text: reply.text, sources: reply.sources, searchWidget: reply.searchWidget });
         setEmotion(reply.emotion);
@@ -1814,9 +1844,101 @@
   function answerOffline(question, hasImage = false, hasDocument = false, reason = "NETWORK") {
     const earlier = state.messages.filter((m) => !m.notice).slice(0, -1); // without the question just asked
     const answer = Core.offlineAnswer(question, lang(), Core.nowParts(), Memory.notes(), earlier, hasImage, hasDocument);
-    addMessage({ role: "assistant", text: answer.text, local: true, offline: true, reason });
+    addMessage({ role: "assistant", text: answer.text, local: true, offline: true, reason, source: autoText("source_local") });
     setEmotion(answer.emotion);
     say(answer.text);
+  }
+
+  // --- Step 83: the multi-task planner, autonomous memory and the cloud storage meter ----------------------------
+
+  /** A fact saved to the ledger unless it's already there (checked now, so the note shows before the reply). */
+  function saveFact(fact, seen) {
+    const have = (Memory.facts()[fact.category] || []).concat(seen[fact.category] || []);
+    if (have.includes(fact.text)) return false;
+    (seen[fact.category] = seen[fact.category] || []).push(fact.text);
+    addMemoryFact(fact.text, fact.category);
+    return true;
+  }
+
+  /** Facts worth keeping in [text] (Skills.extractFacts, no model) saved to the ledger, with a short local note. */
+  function autoMemory(text) {
+    let found = [];
+    try {
+      found = Skills.extractFacts(text, lang());
+    } catch (e) {
+      console.error(e); // never in the way of the reply
+      return [];
+    }
+    const seen = {};
+    const saved = found.filter((fact) => saveFact(fact, seen));
+    if (saved.length) {
+      const lines = [autoText("facts_head"), ...saved.map((f) => `• ${f.text}`), autoText("facts_hint")];
+      addMessage({ role: "assistant", text: lines.join("\n"), local: true, skill: "memory" });
+    }
+    return saved;
+  }
+
+  /** A compound message (Skills.planTasks): the calculator, ledger notes and reminders run now in one summary
+   * bubble; what's left for the model goes to it as one hidden follow-up turn. */
+  function runPlan(trimmed, tasks) {
+    addMessage({ role: "user", text: trimmed, local: true });
+    const lines = [autoText("plan_head", { count: tasks.length })];
+    const chatParts = [];
+    let lesson = false;
+    const seen = {};
+    tasks.forEach((task, index) => {
+      const { kind, text } = task;
+      let line;
+      if (kind === "calc") {
+        const done = Skills.calcRun(text, Skills.calcConfig(), lang());
+        line = done.error == null ? autoText("task_calc", { text, result: done.result }) : autoText("task_calc_failed", { text });
+      } else if (kind === "memory" || kind === "reminder") {
+        const facts = Skills.factsForTask(task, lang());
+        facts.forEach((fact) => saveFact(fact, seen));
+        const saved = facts.map((f) => f.text).join("; ") || text;
+        line = autoText(kind === "memory" ? "task_memory" : "task_reminder", { text: saved });
+      } else {
+        chatParts.push(text);
+        lesson = lesson || kind === "lesson";
+        line = autoText(kind === "lesson" ? "task_lesson" : "task_chat", { text });
+      }
+      lines.push(`${index + 1}. ${line}`);
+    });
+    addMessage({ role: "assistant", text: lines.join("\n"), local: true, skill: "plan" });
+    setEmotion(Core.avatarFor("action_done"));
+    if (chatParts.length) send(chatParts.join(" "), { lesson });
+  }
+
+  /** The cloud footprint: the memory ledger, the pinned chats and the synced settings, as UTF-8 JSON bytes. */
+  function storageParts() {
+    const encoder = new TextEncoder();
+    const size = (value) => encoder.encode(JSON.stringify(value)).length;
+    let ledger = 0;
+    try { ledger = Memory.footprint(); } catch (e) { ledger = 0; }
+    let chats = 0;
+    for (const entry of state.sessions.filter((x) => x.pinnedAt)) {
+      try { chats += size(pinnedNode(entry)); } catch (e) { /* an unreadable chat counts as nothing */ }
+    }
+    const synced = {};
+    for (const k of ["voicePreset", "voicePresetTs", "theme", "themeTs"]) if (k in state.settings) synced[k] = state.settings[k];
+    return [["ledger", ledger], ["chats", chats], ["persona", Object.keys(synced).length ? size(synced) : 0]];
+  }
+
+  let storageMeterNow = null;
+  /** Settings → מד נפח זיכרון בענן: the bar, the used / quota line and the parts. */
+  function renderStorage() {
+    if (!$("storageBar")) return null;
+    const meter = Skills.storageMeter(storageParts());
+    const lines = Skills.storageLines(meter, lang());
+    $("storageTitle").textContent = autoText("meter_title");
+    $("storageBar").value = Math.min(10000, meter.basis_points);
+    $("storageBar").dataset.level = meter.level;
+    $("storageLine").textContent = lines[0];
+    $("storageParts").textContent = lines.slice(1).join("\n");
+    $("storageDrive").textContent = autoText("meter_drive");
+    $("storageRefresh").textContent = autoText("meter_refresh");
+    storageMeterNow = meter;
+    return meter;
   }
 
   /** Reads a reply aloud: always in a live conversation (then listens again), else per the setting. */
@@ -2737,6 +2859,10 @@
     renderLoad();
     $("setWebSearch").checked = s.webSearch;
     $("setAutoSkills").checked = s.autoSwitchSkills !== false;
+    $("setLocalFirst").checked = Boolean(s.localFirst); // Step 83
+    $("localFirstLabel").textContent = autoText("local_first");
+    $("localFirstHint").textContent = autoText("local_first_hint");
+    renderStorage();
     const relay = window.FlomaAgent.relays()[0];
     $("relayUrl").value = relay ? relay.url : "";
     $("relayKey").placeholder = relay && relay.key ? "••••••" : "";
@@ -3247,6 +3373,8 @@
     bindSetting("setInstructions", "customInstructions", (el) => el.value);
     bindSetting("setWebSearch", "webSearch", (el) => el.checked);
     bindSetting("setAutoSkills", "autoSwitchSkills", (el) => el.checked);
+    bindSetting("setLocalFirst", "localFirst", (el) => el.checked); // Step 83: מצב עצמאות מקומית
+    $("storageRefresh").addEventListener("click", () => renderStorage());
     $("relaySave").addEventListener("click", () => {
       $("relayProblem").textContent = "";
       try {

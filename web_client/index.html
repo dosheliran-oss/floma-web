@@ -10,12 +10,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Floma">
-  <meta name="floma-build" content="1.78.0-51d92b4f167c-2da7f30e">
+  <meta name="floma-build" content="1.79.0-d72f62db5407-167910e3">
   <title>Floma</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=71c418f008">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=5eefe63104">
-  <link rel="stylesheet" href="styles.css?v=811f99dcc2">
+  <link rel="stylesheet" href="styles.css?v=5ce1b390fa">
   <!-- Step 82: math in replies (KaTeX, vendored - no CDN). -->
   <link rel="stylesheet" href="vendor/katex/katex.min.css?v=c81bdda724">
 </head>
@@ -275,9 +275,20 @@
 
     <section>
       <h3 data-i18n="sectionExtensions"></h3>
+      <label class="row"><input id="setLocalFirst" type="checkbox"><span id="localFirstLabel"></span></label>
+      <p class="hint" id="localFirstHint"></p>
       <label class="row"><input id="setWebSearch" type="checkbox"><span data-i18n="extSearch"></span></label>
       <label class="row"><input id="setAutoSkills" type="checkbox"><span id="autoSkillsLabel"></span></label>
       <p class="hint" id="autoSkillsHint"></p>
+      <!-- Step 83: מד נפח זיכרון בענן - the ledger, the pinned chats and the synced settings against the quota. -->
+      <div class="storage-meter" id="storageMeter">
+        <h4 id="storageTitle"></h4>
+        <progress id="storageBar" max="10000" value="0" data-level="ok"></progress>
+        <p class="hint" id="storageLine" dir="auto"></p>
+        <p class="hint" id="storageParts" dir="auto"></p>
+        <p class="hint" id="storageDrive"></p>
+        <div class="buttons"><button type="button" id="storageRefresh"></button></div>
+      </div>
       <p class="ext off"><span data-i18n="extPc"></span><small data-i18n="needsApps"></small></p>
       <p class="ext off"><span data-i18n="extPhone"></span><small data-i18n="needsAndroid"></small></p>
     </section>
@@ -344,10 +355,10 @@
   <!-- The Floma platform and its assistant personas, shared with Android and the desktop app. -->
   <script src="../persona/floma_platform.js?v=202c32f60f"></script>
   <script src="../persona/personas.js?v=76720a2a25"></script>
-  <script src="../persona/system_guide.js?v=3469932baa"></script>
+  <script src="../persona/system_guide.js?v=725259d594"></script>
   <script src="core.js?v=a3da26e327"></script>
   <script src="account.js?v=48513a5c52"></script>
-  <script src="memory.js?v=a5fe00759b"></script>
+  <script src="memory.js?v=6571e1a101"></script>
   <script src="sites.js?v=27de92a66b"></script>
   <script src="../persona/sites_catalog.js?v=7f9b2bfb52"></script>
   <script src="catalog.js?v=e43e86c6c7"></script>
@@ -357,17 +368,17 @@
   <script src="voice.js?v=2f6dab09b6"></script>
   <script src="resource_guard.js?v=7aae5d2cb5"></script>
   <script src="documents.js?v=49f1dd2c9f"></script>
-  <script src="../persona/skills_registry.js?v=2e7390fee1"></script>
+  <script src="../persona/skills_registry.js?v=c9f685fe49"></script>
   <script src="../persona/knowledge_vault.js?v=a2dd6cc98c"></script>
   <script src="../persona/code_vault.js?v=17064a4ee1"></script>
   <script src="calc_academic.js?v=708925087c"></script>
-  <script src="skills.js?v=268e18a260"></script>
+  <script src="skills.js?v=92a5602c66"></script>
   <script src="update.js?v=dc7b6934b3"></script>
   <!-- Step 82: Markdown + math in replies, offline: marked, DOMPurify and KaTeX (web_client/vendor), and rich_text.js. -->
   <script src="vendor/marked.umd.js?v=d7931d1cd7"></script>
   <script src="vendor/purify.min.js?v=40cff492b5"></script>
   <script src="vendor/katex/katex.min.js?v=e8d8855059"></script>
   <script src="rich_text.js?v=1585aff61f"></script>
-  <script src="app.js?v=1d396396b5"></script>
+  <script src="app.js?v=99963defb3"></script>
 </body>
 </html>

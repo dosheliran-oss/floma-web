@@ -1299,6 +1299,178 @@
 
   const lessonChip = (language, reg) => byId("lesson_summarizer", reg).lesson.chip[language === "ENGLISH" ? "ENGLISH" : "HEBREW"];
 
+  // --- Step 83: a port of skills.py's local-first autonomy - plan_tasks, extract_facts, storage_meter --------------
+
+  const autonomyConfig = (reg) => (reg || registry()).autonomy;
+
+  function autonomyText(key, language, reg, values) {
+    const texts = autonomyConfig(reg).texts;
+    let line = (texts[language] || texts.HEBREW)[key] || texts.HEBREW[key];
+    for (const [k, v] of Object.entries(values || {})) line = line.split(`{${k}}`).join(String(v));
+    return line;
+  }
+
+  const squash =(text) => text.split(/\s+/).filter(Boolean).join(" ");
+
+  function afterCue(text, cues) {
+    const low = text.toLowerCase();
+    for (const cue of [...cues].sort((x, y) => y.length - x.length)) {
+      if (low.startsWith(cue.toLowerCase())) return stripChars(text.slice(cue.length), " :,-");
+    }
+    return null;
+  }
+
+  function splitOn(segments, connector) {
+    const out = [];
+    const needle = connector.toLowerCase();
+    for (const segment of segments) {
+      const low = segment.toLowerCase();
+      let start = 0;
+      for (;;) {
+        const hit = low.indexOf(needle, start);
+        if (hit === -1) break;
+        out.push(segment.slice(start, hit));
+        start = hit + needle.length;
+      }
+      out.push(segment.slice(start));
+    }
+    return out;
+  }
+
+  const LINE_MARK = /^\s*(?:\d{1,2}[.)]|[-*•])\s+/;
+
+  function taskKind(segment, reg) {
+    const cfg = autonomyConfig(reg);
+    let rest = afterCue(segment, cfg.reminder_cues);
+    if (rest) return ["reminder", rest];
+    rest = afterCue(segment, cfg.memory_cues);
+    if (rest) return ["memory", rest];
+    if (Calc.auto(segment, calcConfig(reg))) return ["calc", segment];
+    if (cueHit(norm(segment).split(" ").filter(Boolean), cfg.lesson_cues, cfg.prefixes)) return ["lesson", segment];
+    return ["chat", segment];
+  }
+
+  function planTasks(message, reg) {
+    const cfg = autonomyConfig(reg);
+    const lines = (message || "").replace(/\r/g, "").split("\n").filter((ln) => ln.trim());
+    let segments = lines.length >= 2 ? lines.map((ln) => ln.replace(LINE_MARK, "")) : [squash(message || "")];
+    for (const connector of cfg.connectors) segments = splitOn(segments, connector);
+    segments = segments.map((seg) => stripChars(seg, " \t,.;")).filter((seg) => seg.length >= cfg.min_task_chars);
+    if (segments.length < 2) return null;
+    const tasks = segments.map((seg) => {
+      const [kind, text] = taskKind(seg, reg);
+      return { kind, text };
+    });
+    if (!tasks.some((t) => ["calc", "memory", "reminder"].includes(t.kind))) return null;
+    return tasks;
+  }
+
+  const SENTENCES = /[!?;\n]+|\.(?:\s|$)/;
+
+  function clauseFacts(clause, reg, add) {
+    const cfg = autonomyConfig(reg);
+    const rest = afterCue(clause, cfg.reminder_cues);
+    if (rest) {
+      add("reminder", rest);
+      return;
+    }
+    const note = afterCue(clause, cfg.memory_cues);
+    const body = note ? note : clause;
+    const words = norm(body).split(" ").filter(Boolean);
+    let found = false;
+    if (cueHit(words, cfg.exam_words, cfg.prefixes) && new RegExp(cfg.date_pattern).test(body)) {
+      add("exam", body);
+      found = true;
+    }
+    const low = body.toLowerCase();
+    for (const cue of [...cfg.weak_cues].sort((x, y) => y.length - x.length)) {
+      const at = low.indexOf(cue.toLowerCase());
+      if (at !== -1) {
+        add("weak", body.slice(at + cue.length).split(/\s+/).filter(Boolean).slice(0, cfg.max_topic_words).join(" "));
+        found = true;
+        break;
+      }
+    }
+    if (note && !found) add("note", note);
+  }
+
+  function factAdder(language, reg) {
+    const cfg = autonomyConfig(reg);
+    const lang = language === "ENGLISH" ? "ENGLISH" : "HEBREW";
+    const found = [];
+    const add = (kind, raw) => {
+      const text = stripChars(squash(raw), " ,.");
+      if (!text) return;
+      const line = cfg.fact_templates[kind][lang].split("{text}").join(text);
+      if (found.every((f) => f.text !== line)) found.push({ kind, category: cfg.categories[kind], text: line });
+    };
+    return [found, add];
+  }
+
+  function extractFacts(message, language, reg) {
+    const cfg = autonomyConfig(reg);
+    const [found, add] = factAdder(language, reg);
+    for (const sentence of (message || "").split(SENTENCES)) {
+      let clauses = [sentence];
+      for (const connector of cfg.connectors) clauses = splitOn(clauses, connector);
+      for (const raw of clauses) {
+        const clause = raw.trim();
+        if (clause) clauseFacts(clause, reg, add);
+      }
+    }
+    return found;
+  }
+
+  function factsForTask(task, language, reg) {
+    const [found, add] = factAdder(language, reg);
+    if (task.kind === "reminder") {
+      add("reminder", task.text);
+      return found;
+    }
+    clauseFacts(autonomyConfig(reg).memory_cues[0] + task.text, reg, add);
+    return found;
+  }
+
+  function formatBytes(n) {
+    if (n < 1024) return `${n} B`;
+    for (const [unit, size] of [["KB", 1024], ["MB", 1024 ** 2], ["GB", 1024 ** 3]]) {
+      if (n < size * 1024 || unit === "GB") {
+        const tenths = Math.floor((n * 10 + Math.floor(size / 2)) / size);
+        return `${Math.floor(tenths / 10)}.${tenths % 10} ${unit}`;
+      }
+    }
+    return `${n} B`;
+  }
+
+  function storageMeter(parts, quotaBytes, reg) {
+    const cfg = autonomyConfig(reg);
+    const quota = quotaBytes !== undefined && quotaBytes !== null ? quotaBytes : cfg.quota_mb * 1024 * 1024;
+    const used = parts.reduce((sum, [, b]) => sum + Math.trunc(b), 0);
+    const bp = quota > 0 ? Math.floor((used * 10000) / quota) : 0;
+    let level = "full";
+    for (const [limit, name] of cfg.levels) {
+      if (bp < limit * 100) {
+        level = name;
+        break;
+      }
+    }
+    return {
+      used, quota, basis_points: bp, percent: `${Math.floor(bp / 100)}.${String(bp % 100).padStart(2, "0")}`, level,
+      parts: parts.map(([key, b]) => ({ key, bytes: Math.trunc(b), basis_points: quota > 0 ? Math.floor((Math.trunc(b) * 10000) / quota) : 0 })),
+    };
+  }
+
+  function storageLines(meter, language, reg) {
+    const sizes = Object.fromEntries(meter.parts.map((p) => [p.key, formatBytes(p.bytes)]));
+    const part = (key, label) => `${autonomyText(label, language, reg)} ${sizes[key] || formatBytes(0)}`;
+    const lines = [
+      autonomyText("meter_line", language, reg, { used: formatBytes(meter.used), quota: formatBytes(meter.quota), pct: meter.percent }),
+      autonomyText("meter_parts", language, reg, { ledger: part("ledger", "meter_ledger"), chats: part("chats", "meter_chats"), persona: part("persona", "meter_persona") }),
+    ];
+    if (meter.level !== "ok") lines.push(autonomyText(meter.level === "warn" ? "meter_warn" : "meter_full", language, reg));
+    return lines;
+  }
+
   function tutorText(key, language, reg, values) {
     let template = tutorConfig(reg).text[key][language === "ENGLISH" ? "ENGLISH" : "HEBREW"];
     for (const [k, v] of Object.entries(values || {})) template = template.split(`{${k}}`).join(String(v));
@@ -1386,8 +1558,9 @@
   window.FlomaSkills = {
     norm, variants, levenshtein, analyze, search, reply, resolve, answer, activatedText, mentionMatches, mentionToken,
     findNumber, phoneInfo, phoneMatches, translateRequest, translateCaption, translateText, textLanguage,
-    calcAnswer, calcText, tutorModules, tutorWanted, tutorNotation, tutorRequest, tutorCaption, tutorText, tutorConfig,
+    calcAnswer, calcText, calcConfig, tutorModules, tutorWanted, tutorNotation, tutorRequest, tutorCaption, tutorText, tutorConfig,
     tutorSocratic, reasoningPlan, reasoningCaption, reasoningConfig, courseIds, lessonChip,
+    autonomyConfig, autonomyText, planTasks, extractFacts, factsForTask, formatBytes, storageMeter, storageLines,
     calcFmt: Calc.fmt, calcCheck: Calc.check, calcRun: Calc.run, urlKey, exactMatches,
     codeAnswer, codeText, answersOnActivate,
     skills, byId, name, description, text, vault: vaultData,
