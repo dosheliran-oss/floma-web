@@ -902,7 +902,7 @@ window.FLOMA_PLATFORM = {
         "clip_failed": "✗ קליפ התגובה {clip} לא הושמע ({reason}).",
         "speech": "✓ שורת הבדיקה הוקראה בקול: {voice}",
         "voice_windows": "Offline Fallback - הקולות של Windows ({he} לעברית, {en} לאנגלית)",
-        "voice_neural": "{voice} (קול טבעי של Microsoft)",
+        "voice_neural": "{voice} (קול טבעי של Microsoft) · {prosody}",
         "voice_eleven": "ElevenLabs",
         "hebrew_voice_ok": "✓ קול עברי לגיבוי הלא מקוון מותקן ב-Windows: {name}",
         "hebrew_voice_none": "✗ אין קול עברי מותקן ב-Windows, אז טקסט בעברית לא יוקרא נכון. התקנה: הגדרות Windows ← זמן ושפה ← דיבור ← הוספת קולות ← עברית.",
@@ -922,7 +922,7 @@ window.FLOMA_PLATFORM = {
         "clip_failed": "✗ The reaction clip {clip} didn't play ({reason}).",
         "speech": "✓ The test line was read by: {voice}",
         "voice_windows": "Offline Fallback - Windows' voices ({he} for Hebrew, {en} for English)",
-        "voice_neural": "{voice} (Microsoft natural voice)",
+        "voice_neural": "{voice} (Microsoft natural voice) · {prosody}",
         "voice_eleven": "ElevenLabs",
         "hebrew_voice_ok": "✓ A Hebrew voice for the offline fallback is installed in Windows: {name}",
         "hebrew_voice_none": "✗ No Hebrew voice is installed in Windows, so Hebrew text won't be read correctly. To add one: Windows Settings → Time & language → Speech → Add voices → Hebrew.",
@@ -950,8 +950,20 @@ window.FLOMA_PLATFORM = {
       "he": "Asaf",
       "en": "Zira"
     },
+    "prosody": {
+      "_comment": "Step 85: edge-tts' rate and pitch per Toby voice style (voice_presets ids; any other persona or style speaks with \"default\"). The user's speed setting is added to the rate: 1.0x gives exactly these values.",
+      "default": {
+        "rate_pct": 0,
+        "pitch_hz": 0
+      },
+      "vax": {
+        "rate_pct": -12,
+        "pitch_hz": -14
+      }
+    },
     "timeout_ms": 15000,
     "connect_timeout_s": 5,
+    "retries": 1,
     "retry_after_s": 120,
     "cache_mb": 200,
     "texts": {
@@ -963,7 +975,10 @@ window.FLOMA_PLATFORM = {
         "cache": "מטמון הקול: {count} קטעים · {size}",
         "clear_cache": "ניקוי מטמון הקול",
         "cleared": "מטמון הקול נוקה",
-        "off": "• הקולות הטבעיים כבויים - הקולות של Windows קוראים."
+        "off": "• הקולות הטבעיים כבויים - הקולות של Windows קוראים.",
+        "prosody": "סגנון {style}: קצב {rate}, גובה {pitch}",
+        "style_default": "רגיל",
+        "style_vax": "Vax"
       },
       "ENGLISH": {
         "title": "Natural voices",
@@ -973,7 +988,10 @@ window.FLOMA_PLATFORM = {
         "cache": "Voice cache: {count} clips · {size}",
         "clear_cache": "Clear the voice cache",
         "cleared": "The voice cache was cleared",
-        "off": "• Natural voices are off - Windows' voices read the replies."
+        "off": "• Natural voices are off - Windows' voices read the replies.",
+        "prosody": "{style} style: rate {rate}, pitch {pitch}",
+        "style_default": "regular",
+        "style_vax": "Vax"
       }
     }
   },
@@ -1001,6 +1019,7 @@ window.FLOMA_PLATFORM = {
         "prompt": [
           "The user chose the \"Vax\" style: speak like Vax'ildan of Vox Machina - a calm, confident rogue with a low, unhurried voice.",
           "Dry wit and understatement. Use rhetorical questions for humor (\"Did you really think I'd let that slide?\") instead of loud jokes; never frantic, never over-excited.",
+        "Sharp and quick: open with a crisp, witty one-liner or a knowing aside, then get to the substance - clever and cutting, never mean, never long-winded.",
           "Effortless confidence: hard things are \"easily done\". Make the difficult look casual, without bragging.",
           "Grounded loyalty: under the sarcasm you always have the user's back. When something really matters, drop the act and be sincere, warm and protective.",
           "Keep it in the user's language (Hebrew stays Hebrew) and in tone only: no fantasy jargon, no quoting the show, and you never claim to be Vax. You are still {name}, and every rule here still applies."
@@ -1011,12 +1030,16 @@ window.FLOMA_PLATFORM = {
       "HEBREW": {
         "title": "סגנון קול ואישיות של טובי",
         "hint": "חל רק כשטובי הוא העוזר. נשמר במכשיר ומסתנכרן דרך Firebase לכל המכשירים.",
-        "changed": "✓ סגנון הקול של טובי עודכן"
+        "changed": "✓ סגנון הקול של טובי עודכן",
+        "clip_cooldown": "קליפי תגובה במרווחים (בלי חזרות)",
+        "clip_cooldown_hint": "במחשב, בסגנון Vax: קליפ תגובה מתנגן לפני התשובה רק כשהוא מתאים לה, לכל היותר פעם ב-{seconds} שניות ולא אותו סוג פעמיים ברצף."
       },
       "ENGLISH": {
         "title": "Toby's voice & personality style",
         "hint": "Applies only while Toby is the assistant. Saved on this device and synced to all devices through Firebase.",
-        "changed": "✓ Toby's voice style updated"
+        "changed": "✓ Toby's voice style updated",
+        "clip_cooldown": "Space out reaction clips (no repeats)",
+        "clip_cooldown_hint": "On the PC, in the Vax style: a reaction clip plays before a reply only when it fits, at most once every {seconds} seconds and never the same kind twice in a row."
       }
     }
   },
