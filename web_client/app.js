@@ -1931,7 +1931,8 @@
 
   /**
    * What a browser can tell about its device, on demand only: the battery (a whole percent - browsers round it, so no
-   * decimals are shown), whether it is charging and the connection type. No IP, CPU or media: those are native
+   * decimals are shown), whether it is charging, the connection type, the CPU's logical cores and the screen's
+   * resolution (Step 88). No IP, load, radios or media: those are native
    * (the PC app and Android). Never stored, synced or sent to Gemini.
    */
   async function browserSnapshot() {
@@ -1948,6 +1949,12 @@
     const type = c && c.type;
     if (navigator.onLine === false) snap.network = "none";
     else if (type === "wifi" || type === "ethernet" || type === "cellular") snap.network = type;
+    // Step 88: the little more a browser exposes - its logical cores and the screen in physical pixels.
+    if (navigator.hardwareConcurrency) snap.cores_logical = navigator.hardwareConcurrency;
+    if (window.screen && screen.width) {
+      const dpr = window.devicePixelRatio || 1;
+      snap.display = { width: Math.round(screen.width * dpr), height: Math.round(screen.height * dpr) };
+    }
     return snap;
   }
 

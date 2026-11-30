@@ -1577,7 +1577,9 @@
     const hit = (key) => cfg.intents[key].some((p) => padded.includes(` ${norm(p)} `));
     for (const action of MEDIA_ACTIONS) if (hit(action)) return { action, metrics: [] };
     if (hit("status")) return { action: null, metrics: [...cfg.metrics] };
-    return { action: null, metrics: cfg.metrics.filter((m) => hit(m)) };
+    const wanted = new Set(cfg.metrics.filter((m) => hit(m)));
+    for (const [group, members] of Object.entries(cfg.groups)) if (hit(group)) members.forEach((m) => wanted.add(m)); // Step 88
+    return { action: null, metrics: cfg.metrics.filter((m) => wanted.has(m)) };
   }
 
   function sysWanted(message, reg) {
@@ -1636,8 +1638,8 @@
     return "normal";
   }
 
-  function batteryDelta(samples, now, reg) {
-    const window_ = sysConfig(reg).delta_minutes * 60;
+  function batteryDelta(samples, now, reg, minutes) {
+    const window_ = (isSet(minutes) ? minutes : sysConfig(reg).delta_minutes) * 60;
     const inside = samples.filter((x) => x[0] >= now - window_);
     if (inside.length < 2) return null;
     const first = inside[0];
@@ -1670,6 +1672,237 @@
     return media.title.trim() + (artist ? ` · ${artist}` : "");
   }
 
+  // --- Step 88: every metric a device exposes (a key present but null: "לא זמין בחומרה"; an absent key: no line) ----
+
+  function groupDigits(n) {
+    let digits = String(Math.abs(Math.trunc(n)));
+    let out = "";
+    while (digits.length > 3) {
+      out = "," + digits.slice(-3) + out;
+      digits = digits.slice(0, -3);
+    }
+    return (n < 0 ? "-" : "") + digits + out;
+  }
+
+  const joinParts = (parts) => parts.filter((p) => p).join(" · ");
+  const nonEmpty = (list) => Array.isArray(list) && list.length > 0;
+  const onOff = (value, language, reg) => (isSet(value) ? sysText(value ? "on" : "off", language, reg) : sysText("na_hw", language, reg));
+
+  function nameList(names, language, reg) {
+    const limit = sysConfig(reg).list_limit;
+    let shown = names.slice(0, limit).map(String).join(", ");
+    if (names.length > limit) shown += " " + sysText("more", language, reg, { n: names.length - limit });
+    return shown;
+  }
+
+  const capacity = (value, unit) => (unit === "uAh" ? `${groupDigits(Math.floor(value / 1000))} mAh` : `${groupDigits(value)} ${unit}`);
+
+  function batteryPower(battery, reading, language, reg) {
+    const lines = [];
+    const unit = battery.unit;
+    if (unit && reading.precise) {
+      const parts = [sysText("capacity", language, reg, { remaining: capacity(battery.remaining, unit), full: capacity(battery.full, unit) })];
+      if (battery.design) {
+        parts.push(sysText("design", language, reg, { value: capacity(battery.design, unit) }));
+        parts.push(sysText("health_pct", language, reg, { value: tenths(Math.floor(battery.full * 1000 / battery.design)) }));
+      }
+      lines.push(joinParts(parts));
+    }
+    const rate = battery.rate_mw;
+    const current = battery.current_ma;
+    const parts = [
+      rate ? sysText(rate > 0 ? "rate_charge" : "rate_discharge", language, reg, { value: groupDigits(Math.abs(rate)) }) : null,
+      isSet(current) ? sysText("current", language, reg, { value: (current > 0 ? "+" : "") + groupDigits(current) }) : null,
+      battery.source ? sysText(`source_${battery.source}`, language, reg) : null,
+      battery.health ? sysText(`health_${battery.health}`, language, reg) : null,
+      battery.technology ? sysText("technology", language, reg, { value: battery.technology }) : null,
+      isSet(battery.cycles) ? sysText("cycles", language, reg, { value: groupDigits(battery.cycles) }) : null,
+    ];
+    if (parts.some((p) => p)) lines.push(joinParts(parts));
+    return lines;
+  }
+
+  function cpuLines(snapshot, language, reg) {
+    const lines = [];
+    const physical = snapshot.cores_physical;
+    const logical = snapshot.cores_logical;
+    const cores = physical && logical ? sysText("cores_both", language, reg, { physical, logical })
+      : logical || physical ? sysText("cores_one", language, reg, { n: logical || physical }) : null;
+    const mhz = snapshot.cpu_mhz;
+    const top = snapshot.cpu_max_mhz;
+    const info = [snapshot.cpu_name, cores,
+      mhz ? sysText("clock", language, reg, { value: groupDigits(mhz) }) : null,
+      top ? sysText("clock_max", language, reg, { value: groupDigits(top) }) : null,
+      snapshot.cpu_abi ? sysText("abi", language, reg, { value: snapshot.cpu_abi }) : null];
+    if (info.some((p) => p)) lines.push(joinParts(info));
+    if (nonEmpty(snapshot.per_core_tenths)) {
+      lines.push(sysText("per_core", language, reg, { values: snapshot.per_core_tenths.map((t) => `${Math.floor((t + 5) / 10)}%`).join(" ") }));
+    }
+    if (nonEmpty(snapshot.cpu_freqs)) {
+      lines.push(sysText("per_core_mhz", language, reg, {
+        values: snapshot.cpu_freqs.map((f) => `${isSet(f[0]) ? f[0] : "?"}/${isSet(f[1]) ? f[1] : "?"}`).join(" ") }));
+    }
+    return lines;
+  }
+
+  function thermalLines(snapshot, language, reg) {
+    const lines = [];
+    if ("cpu_temp_tenths" in snapshot) {
+      const t = snapshot.cpu_temp_tenths;
+      lines.push(sysText("cpu_temp", language, reg, { value: isSet(t) ? `${tenths(t)}°C` : sysText("na_hw", language, reg) }));
+    }
+    if (nonEmpty(snapshot.thermal)) {
+      const limit = sysConfig(reg).sensor_limit;
+      lines.push(sysText("sensors", language, reg, { values: snapshot.thermal.slice(0, limit).map((z) => `${z[0]} ${tenths(z[1])}°C`).join(" · ") }));
+    }
+    if (snapshot.thermal_status) {
+      lines.push(sysText("thermal_status", language, reg, { value: sysText(`thermal_${snapshot.thermal_status}`, language, reg) }));
+    }
+    return lines;
+  }
+
+  function gpuLines(snapshot, language, reg) {
+    if (!("gpus" in snapshot)) return [];
+    const gpus = snapshot.gpus || [];
+    if (!gpus.length) return [sysText("gpu_none", language, reg)];
+    return gpus.map((g) => joinParts([sysText("gpu", language, reg, { name: g.name || sysText("na", language, reg) }),
+      g.vram ? sysText("vram", language, reg, { value: formatBytes(g.vram) }) : null,
+      isSet(g.load_tenths) ? sysText("gpu_load", language, reg, { value: tenths(g.load_tenths) }) : null]));
+  }
+
+  function swapLines(snapshot, language, reg) {
+    const total = snapshot.swap_total;
+    if (!isSet(total)) return [];
+    if (total <= 0) return [sysText("swap_none", language, reg)];
+    const used = snapshot.swap_used || 0;
+    return [sysText("swap", language, reg, { used: formatBytes(used), total: formatBytes(total), pct: Math.floor(used * 100 / total) })];
+  }
+
+  function diskLines(snapshot, language, reg) {
+    const drives = snapshot.drives;
+    if (!nonEmpty(drives)) {
+      if (isSet(snapshot.disk_free) && snapshot.disk_total) {
+        return [sysText("disk", language, reg, { free: formatBytes(snapshot.disk_free), total: formatBytes(snapshot.disk_total) })];
+      }
+      return [];
+    }
+    const lines = [];
+    for (const d of drives) {
+      if (!d.total) continue;
+      const free = d.free || 0;
+      const used = isSet(d.used) ? d.used : d.total - free;
+      const name = d.name || "?";
+      const label = name === "internal" || name === "external" ? sysText(`drive_${name}`, language, reg) : name;
+      lines.push(sysText("drive", language, reg, { name: label, free: formatBytes(free), total: formatBytes(d.total),
+        pct: Math.floor(used * 100 / d.total) }));
+    }
+    return lines;
+  }
+
+  function wifiLines(snapshot, language, reg) {
+    if (!("wifi" in snapshot)) return [];
+    const w = snapshot.wifi;
+    if (!isSet(w)) return [sysText("wifi", language, reg, { state: sysText("na_hw", language, reg) })];
+    let state;
+    if (w.connected) state = w.ssid ? sysText("wifi_connected", language, reg, { ssid: w.ssid }) : sysText("wifi_hidden", language, reg);
+    else if (isSet(w.enabled)) state = sysText(w.enabled ? "wifi_on" : "off", language, reg);
+    else state = sysText("na_hw", language, reg);
+    const lines = [sysText("wifi", language, reg, { state })];
+    if (w.connected) {
+      const signal = [isSet(w.signal_pct) ? sysText("signal", language, reg, { pct: w.signal_pct }) : null,
+        isSet(w.rssi) ? sysText("rssi", language, reg, { value: w.rssi }) : null].filter((p) => p).join(" ");
+      const parts = [signal,
+        isSet(w.level) ? sysText("bars", language, reg, { level: w.level }) : null,
+        w.link_mbps ? sysText("link", language, reg, { value: w.link_mbps }) : null,
+        w.band ? sysText("band", language, reg, { value: w.band }) : null,
+        w.channel ? sysText("channel", language, reg, { value: w.channel }) : null];
+      if (parts.some((p) => p)) lines.push(joinParts(parts));
+    }
+    return lines;
+  }
+
+  function bluetoothLines(snapshot, language, reg) {
+    if (!("bluetooth" in snapshot)) return [];
+    const b = snapshot.bluetooth;
+    if (!isSet(b)) return [sysText("bluetooth", language, reg, { state: sysText("na_hw", language, reg) })];
+    let line = sysText("bluetooth", language, reg, { state: onOff(b.enabled, language, reg) });
+    if (b.enabled) {
+      const connected = b.connected;
+      if (!isSet(connected)) {
+        if (b.permission === false) line += " · " + sysText("bt_permission", language, reg);
+      } else if (connected.length) {
+        line += " · " + sysText("bt_connected", language, reg, { n: connected.length, names: nameList(connected, language, reg) });
+      } else {
+        line += " · " + sysText("bt_none", language, reg);
+      }
+    }
+    const lines = [line];
+    if (b.enabled && nonEmpty(b.paired)) lines.push(sysText("bt_paired", language, reg, { names: nameList(b.paired, language, reg) }));
+    return lines;
+  }
+
+  function cellularLines(snapshot, language, reg) {
+    if (!("cellular" in snapshot)) return [];
+    const c = snapshot.cellular;
+    if (!isSet(c)) return [sysText("cellular", language, reg, { state: sysText("na_hw", language, reg) })];
+    if (c.service === false) return [sysText("cellular", language, reg, { state: sysText("cell_no_service", language, reg) })];
+    const kind = c.type || sysText(c.permission === false ? "cell_unknown" : "na_hw", language, reg);
+    return [sysText("cellular", language, reg, { state: joinParts([kind,
+      isSet(c.level) ? sysText("cell_level", language, reg, { level: c.level }) : null, c.operator]) })];
+  }
+
+  function radiosLines(snapshot, language, reg) {
+    const r = snapshot.radios || {};
+    const parts = ["airplane", "nfc", "location"].filter((k) => k in r).map((k) => sysText(k, language, reg, { state: onOff(r[k], language, reg) }));
+    return parts.length ? [joinParts(parts)] : [];
+  }
+
+  function displayLines(snapshot, language, reg) {
+    if (!("display" in snapshot)) return [];
+    const d = snapshot.display || {};
+    const parts = [d.width && d.height ? sysText("resolution", language, reg, { w: d.width, h: d.height }) : null,
+      d.refresh_hz ? sysText("refresh", language, reg, { value: d.refresh_hz }) : null];
+    if ("brightness_pct" in d) {
+      const b = d.brightness_pct;
+      parts.push(!isSet(b) ? sysText("brightness_na", language, reg) : sysText("brightness", language, reg, { value: b })
+        + (d.auto ? " " + sysText("auto_brightness", language, reg) : ""));
+    }
+    return [sysText("display", language, reg, { value: joinParts(parts) || sysText("na_hw", language, reg) })];
+  }
+
+  function audioLines(snapshot, language, reg) {
+    if (!("audio" in snapshot)) return [];
+    const a = snapshot.audio || {};
+    const parts = [isSet(a.volume_pct) ? sysText("volume", language, reg, { value: a.volume_pct }) : null,
+      a.muted ? sysText("muted", language, reg) : null,
+      isSet(a.media_pct) ? sysText("media_vol", language, reg, { value: a.media_pct }) : null,
+      isSet(a.ring_pct) ? sysText("ring_vol", language, reg, { value: a.ring_pct }) : null,
+      a.ringer ? sysText(`ringer_${a.ringer}`, language, reg) : null,
+      "dnd" in a ? sysText("dnd", language, reg, { state: onOff(a.dnd, language, reg) }) : null];
+    return [sysText("audio", language, reg, { value: joinParts(parts) || sysText("na_hw", language, reg) })];
+  }
+
+  function deviceLines(snapshot, language, reg) {
+    const hw = snapshot.hw || {};
+    const lines = [];
+    if (hw.name) lines.push(sysText("hw_model", language, reg, { value: hw.name }));
+    if (hw.os) lines.push(joinParts([sysText("hw_os", language, reg, { value: hw.os }), hw.patch ? sysText("hw_patch", language, reg, { value: hw.patch }) : null]));
+    if (hw.board || hw.bios) {
+      lines.push(joinParts([hw.board ? sysText("hw_board", language, reg, { value: hw.board }) : null,
+        hw.bios ? sysText("hw_bios", language, reg, { value: hw.bios }) : null]));
+    }
+    return lines;
+  }
+
+  const METRIC_LINES = { thermal: thermalLines, gpu: gpuLines, swap: swapLines, wifi: wifiLines, bluetooth: bluetoothLines,
+    cellular: cellularLines, radios: radiosLines, display: displayLines, audio: audioLines, device: deviceLines };
+
+  /** A HUD card's body: the lines of [metrics] alone, without the head, the web note and the privacy line. */
+  function sysCardLines(snapshot, metrics, language, reg) {
+    const lines = sysLines(snapshot, metrics, language, reg).slice(1, -1);
+    return snapshot.device === "web" ? lines.slice(0, -1) : lines;
+  }
+
   function batteryLines(snapshot, language, reg) {
     const battery = snapshot.battery;
     const reading = batteryReading(battery);
@@ -1678,17 +1911,23 @@
       : battery.plugged ? "plugged" : battery.plugged === false ? "discharging" : null;
     const lines = [sysText("battery", language, reg, { percent: batteryText(reading) })
       + (state ? ` · ${sysText(state, language, reg)}` : "")];
-    const delta = batteryDelta(snapshot.samples || [], snapshot.now || 0, reg);
+    const samples = snapshot.samples || [];
+    const delta = batteryDelta(samples, snapshot.now || 0, reg);
+    const long = batteryDelta(samples, snapshot.now || 0, reg, sysConfig(reg).delta_long_minutes);
     const details = [];
     if (isSet(battery.temp_tenths)) {
       let temp = sysText("temp", language, reg, { value: tenths(battery.temp_tenths) });
       if (delta && isSet(delta.temp_tenths)) temp += " " + sysText("temp_delta", language, reg, { delta: tenths(delta.temp_tenths, true) });
+      if (long && isSet(long.temp_tenths) && (!delta || long.minutes > delta.minutes)) {
+        temp += " " + sysText("temp_delta_long", language, reg, { minutes: long.minutes, delta: tenths(long.temp_tenths, true) });
+      }
       details.push(temp);
     } else {
       details.push(sysText("temp_none", language, reg));
     }
     if (isSet(battery.voltage_mv)) details.push(sysText("voltage", language, reg, { value: battery.voltage_mv }));
     lines.push(details.join(" · "));
+    lines.push(...batteryPower(battery, reading, language, reg));
     lines.push(delta ? sysText("delta", language, reg, { minutes: delta.minutes, delta: signedUnits(delta.units, reading.precise) })
       : sysText("delta_none", language, reg));
     lines.push(sysText(reading.precise ? "precise_note" : "integer_note", language, reg));
@@ -1705,22 +1944,39 @@
       } else if (metric === "cpu") {
         const cpu = snapshot.cpu_tenths;
         lines.push(sysText("cpu", language, reg, { value: isSet(cpu) ? tenths(cpu) : na }).split(`${na}%`).join(na));
+        lines.push(...cpuLines(snapshot, language, reg));
       } else if (metric === "ram") {
         const used = snapshot.ram_used;
         const total = snapshot.ram_total;
         if (isSet(used) && total) {
-          lines.push(sysText("ram", language, reg, { used: formatBytes(used), total: formatBytes(total), pct: Math.floor(used * 100 / total) }));
+          let line = sysText("ram", language, reg, { used: formatBytes(used), total: formatBytes(total), pct: Math.floor(used * 100 / total) });
+          if (isSet(snapshot.ram_free)) line += " · " + sysText("ram_free", language, reg, { free: formatBytes(snapshot.ram_free) });
+          if (snapshot.ram_low) line += " · " + sysText("ram_low", language, reg);
+          lines.push(line);
         }
       } else if (metric === "disk") {
-        if (isSet(snapshot.disk_free) && snapshot.disk_total) {
-          lines.push(sysText("disk", language, reg, { free: formatBytes(snapshot.disk_free), total: formatBytes(snapshot.disk_total) }));
-        }
+        lines.push(...diskLines(snapshot, language, reg));
       } else if (metric === "network") {
-        if (isSet(snapshot.network)) lines.push(sysText("network", language, reg, { type: sysText(`net_${snapshot.network}`, language, reg) }));
+        if (isSet(snapshot.network)) {
+          const online = snapshot.online;
+          lines.push(joinParts([sysText("network", language, reg, { type: sysText(`net_${snapshot.network}`, language, reg) }),
+            snapshot.adapter, isSet(online) ? sysText(online ? "online_yes" : "online_no", language, reg) : null]));
+        }
       } else if (metric === "ip") {
-        if ("ip" in snapshot) lines.push(snapshot.ip ? sysText("ip", language, reg, { ip: snapshot.ip }) : sysText("ip_none", language, reg));
+        if ("ip" in snapshot) {
+          if (snapshot.ip) {
+            const shown = snapshot.ip + (isSet(snapshot.prefix) ? `/${snapshot.prefix}` : "");
+            lines.push(joinParts([sysText("ip", language, reg, { ip: shown }),
+              snapshot.gateway ? sysText("gateway", language, reg, { value: snapshot.gateway }) : null]));
+          } else {
+            lines.push(sysText("ip_none", language, reg));
+          }
+          if (snapshot.ipv6) lines.push(sysText("ipv6", language, reg, { ip: snapshot.ipv6 }));
+        }
       } else if (metric === "uptime") {
         if (isSet(snapshot.uptime_s)) lines.push(sysText("uptime", language, reg, { value: formatUptime(snapshot.uptime_s, language, reg) }));
+      } else if (METRIC_LINES[metric]) {
+        lines.push(...METRIC_LINES[metric](snapshot, language, reg));
       }
     }
     if (device === "web") lines.push(sysText("web_note", language, reg));
@@ -1757,7 +2013,7 @@
     calcFmt: Calc.fmt, calcCheck: Calc.check, calcRun: Calc.run, urlKey, exactMatches,
     codeAnswer, codeText, answersOnActivate,
     sysConfig, sysText, sysIntent, sysWanted, batteryReading, batteryParts, batteryText, signedUnits, tenths, litSegments,
-    batteryLevel, batteryDelta, keepSamples, formatUptime, trackText, sysLines, sysAnswer,
+    batteryLevel, batteryDelta, keepSamples, formatUptime, trackText, sysLines, sysAnswer, sysCardLines, groupDigits,
     skills, byId, name, description, text, vault: vaultData,
   };
 })();
