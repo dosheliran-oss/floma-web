@@ -1,13 +1,13 @@
 {
- "app_version": "1.81.0",
- "engine_version": "0b7363d3aac7",
+ "app_version": "1.82.0",
+ "engine_version": "b4f45635d89d",
  "bundle_format": 1,
  "files": {
   "sites_catalog.js": "7f9b2bfb5201c062fa68812356561230a475313cd25b286befcfb78629a569b8",
   "floma_platform.js": "0b6dff6e6e634b59cf8d234f7294fc5f61d66763520189ebe7775b0cbb31b4f8",
   "personas.js": "76720a2a259dc6e38665c5807b24906f3e6a0627603f7bd7561c4010d80208c6",
-  "system_guide.js": "e98c0e703119663d4696755a992810485486325b6a3c0f43dbba3da1c4b428b6",
-  "skills_registry.js": "c9f685fe49d4dcacb22205e3fb296ef4609bea20fc2a9f6c302ea942eab5998e",
+  "system_guide.js": "e4a5b643cccdd138bd50664900ee7d08bd07c682f685c5e5b241237907d02239",
+  "skills_registry.js": "ef7a4df484ddad5018a3d1216264291c853ee4913d97a231ca7618dcc64cc136",
   "knowledge_vault.js": "a2dd6cc98c9b4e898771a7c27d488531fb0f2fd47e2d41a0635b5d563afdaf32",
   "code_vault.json": "a94a1d4b3c60d2ba5d4cdd44446e544872cb6159c023ec901a1752fd7a18428c"
  },
@@ -15,5 +15,5 @@
  "site_url": "https://dosheliran-oss.github.io/floma-web/",
  "android_apk_url": "https://github.com/dosheliran-oss/floma-web/releases/latest/download/Floma.apk",
  "windows_exe_url": "https://github.com/dosheliran-oss/floma-web/releases/latest/download/FlomaPCCompanion.exe",
- "web_build": "1.81.0-0b7363d3aac7-eda3d88d"
+ "web_build": "1.82.0-b4f45635d89d-64c19ed5"
 }

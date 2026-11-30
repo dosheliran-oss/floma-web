@@ -1191,6 +1191,9 @@
     } else if (decision.skill === "calc" && Skills.tutorWanted(decision.query)) {
       sendTutor(decision.query); // Step 78: beyond the local solver - the math tutor
       return;
+    } else if (decision.skill === "sys") {
+      sendSys(decision.query); // Step 86: the browser's own status - full telemetry is native-only
+      return;
     } else {
       const answer = Skills.answer(decision.skill, decision.query, lang());
       // @phone's links get the launcher's badge and "copy the details" button (Step 61).
@@ -1451,7 +1454,7 @@
         lessonTurn = true;
       } else if (decision.skill || decision.deactivate) {
         sendSkill(trimmed, decision);
-        if (!explicit) autoMemory(trimmed); // an exam date or a weak topic is kept whichever skill answers
+        if (!explicit && decision.skill !== "sys") autoMemory(trimmed); // Step 86: telemetry never reaches the memory // an exam date or a weak topic is kept whichever skill answers
         return;
       }
     }
@@ -1922,6 +1925,79 @@
     const synced = {};
     for (const k of ["voicePreset", "voicePresetTs", "theme", "themeTs"]) if (k in state.settings) synced[k] = state.settings[k];
     return [["ledger", ledger], ["chats", chats], ["persona", Object.keys(synced).length ? size(synced) : 0]];
+  }
+
+  // --- Step 86: @sys and the read-only browser status card ------------------------------------------------------
+
+  /**
+   * What a browser can tell about its device, on demand only: the battery (a whole percent - browsers round it, so no
+   * decimals are shown), whether it is charging and the connection type. No IP, CPU or media: those are native
+   * (the PC app and Android). Never stored, synced or sent to Gemini.
+   */
+  async function browserSnapshot() {
+    const snap = { device: "web" };
+    try {
+      if (navigator.getBattery) {
+        const b = await navigator.getBattery();
+        // A browser only says "charging": not charging may still be plugged in (full), so that stays unknown.
+        snap.battery = { level: Math.round(b.level * 100), scale: 100, charging: Boolean(b.charging),
+          plugged: b.charging ? true : null };
+      }
+    } catch (_) { /* no Battery Status API in this browser */ }
+    const c = navigator.connection;
+    const type = c && c.type;
+    if (navigator.onLine === false) snap.network = "none";
+    else if (type === "wifi" || type === "ethernet" || type === "cellular") snap.network = type;
+    return snap;
+  }
+
+  /** @sys on the web: the browser's card, "open Spotify" opens its web player, other media actions say why not. */
+  function sendSys(query) {
+    const intent = Skills.sysIntent(query);
+    if (intent.action === "open_spotify") window.open(Skills.sysConfig().spotify.web, "_blank", "noopener");
+    return browserSnapshot().then((snap) => {
+      const answer = Skills.sysAnswer(query, lang(), snap);
+      addMessage({ role: "assistant", text: answer.text, sources: [], local: true, skill: "sys" });
+      setEmotion(Core.avatarFor("action_done"));
+      return answer;
+    });
+  }
+
+  /** Settings → מדדי מכשיר: the HUD ring (60 segments) and the browser's lines; drawn when Settings opens. */
+  function renderSysHud(snap) {
+    const box = $("sysHud");
+    if (!box) return null;
+    const cfg = Skills.sysConfig();
+    const reading = Skills.batteryReading(snap.battery);
+    const level = reading ? Skills.batteryLevel(reading.units, snap.battery.charging) : "normal";
+    const lit = reading ? Skills.litSegments(reading.units) : 0;
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = $("sysRing");
+    svg.textContent = "";
+    for (let i = 0; i < cfg.segments; i++) {
+      const a = -Math.PI / 2 + 2 * Math.PI * (i + 0.5) / cfg.segments;
+      const line = document.createElementNS(ns, "line");
+      const lead = i === lit - 1;
+      const [r1, r2] = lead ? [36, 50] : [38, 48];
+      line.setAttribute("x1", (60 + r1 * Math.cos(a)).toFixed(2));
+      line.setAttribute("y1", (60 + r1 * Math.sin(a)).toFixed(2));
+      line.setAttribute("x2", (60 + r2 * Math.cos(a)).toFixed(2));
+      line.setAttribute("y2", (60 + r2 * Math.sin(a)).toFixed(2));
+      line.setAttribute("class", lead ? "lead" : i < lit ? "lit" : "dim");
+      svg.appendChild(line);
+    }
+    box.dataset.level = level;
+    const parts = reading ? Skills.batteryParts(reading) : { whole: "--", frac: "" };
+    $("sysWhole").textContent = parts.whole;
+    $("sysFrac").textContent = parts.frac + (reading ? "%" : "");
+    $("sysTitle").textContent = Skills.sysText("title", lang());
+    const lines = Skills.sysLines(snap, Skills.sysConfig().metrics, lang());
+    $("sysLines").textContent = lines.slice(1).join("\n");
+    return { lit, level, lines };
+  }
+
+  function refreshSysHud() {
+    return browserSnapshot().then(renderSysHud);
   }
 
   let storageMeterNow = null;
@@ -2863,6 +2939,7 @@
     $("localFirstLabel").textContent = autoText("local_first");
     $("localFirstHint").textContent = autoText("local_first_hint");
     renderStorage();
+    refreshSysHud(); // Step 86: read once when Settings opens - no timer
     const relay = window.FlomaAgent.relays()[0];
     $("relayUrl").value = relay ? relay.url : "";
     $("relayKey").placeholder = relay && relay.key ? "••••••" : "";
@@ -3375,6 +3452,7 @@
     bindSetting("setAutoSkills", "autoSwitchSkills", (el) => el.checked);
     bindSetting("setLocalFirst", "localFirst", (el) => el.checked); // Step 83: מצב עצמאות מקומית
     $("storageRefresh").addEventListener("click", () => renderStorage());
+    $("sysRefresh").addEventListener("click", () => refreshSysHud());
     $("relaySave").addEventListener("click", () => {
       $("relayProblem").textContent = "";
       try {

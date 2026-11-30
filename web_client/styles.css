@@ -1016,6 +1016,26 @@ button.danger { color: #f85149; border-color: #f85149; }
 .rich .math { unicode-bidi: isolate; direction: ltr; }
 .rich .math-block { direction: ltr; text-align: center; overflow-x: auto; overflow-y: hidden; margin: 0.4em 0; }
 
+/* Step 86: מדדי מכשיר - the dark HUD card (skills_registry.js "sys" colors): 60 flat segments, no blur, no animation. */
+.sys-hud { --hud: #00E5FF; margin-top: 12px; padding: 12px; border-radius: 10px; background: #070B12; color: #E6FBFF;
+  border: 1px solid #14B8A6; }
+.sys-hud[data-level="charging"] { --hud: #10B981; }
+.sys-hud[data-level="low"] { --hud: #F59E0B; }
+.sys-hud[data-level="critical"] { --hud: #EF4444; }
+.sys-hud h4 { margin: 0 0 8px; font-size: 0.9rem; color: #00E5FF; }
+.sys-gauge { position: relative; width: 168px; height: 168px; margin: 0 auto; }
+.sys-gauge svg { width: 100%; height: 100%; }
+.sys-gauge line { stroke-width: 2.4; }
+.sys-gauge line.dim { stroke: #123038; }
+.sys-gauge line.lit { stroke: var(--hud); }
+.sys-gauge line.lead { stroke: #FFFFFF; stroke-width: 3.2; }
+.sys-center { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-family: Consolas, "Cascadia Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+#sysWhole { font-size: 2.4rem; font-weight: 700; }
+#sysFrac { font-size: 1rem; font-weight: 700; color: var(--hud); margin-top: 0.7rem; }
+.sys-lines { white-space: pre-line; font-size: 0.82rem; color: #7FA9B3; margin: 8px 0; }
+.sys-hud .buttons button { border-color: #00E5FF; color: #00E5FF; background: transparent; }
+
 /* Step 83: מד נפח זיכרון בענן - green below 70%, orange 70-89%, red from 90% (skills_registry.js "autonomy"). */
 .storage-meter { margin-top: 12px; }
 .storage-meter h4 { margin: 0 0 6px; font-size: 0.9rem; }

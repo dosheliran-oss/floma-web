@@ -221,6 +221,7 @@ node web_client\check_web_math_tutor.js            # Step 78: @calc's math tutor
 node web_client\check_web_reasoning.js             # Step 79: deep / fast tiers, the load fallback, the lesson chip & @lesson, the Socratic tutor
 node web_client\check_web_rendering.js             # Step 82: Markdown + KaTeX in replies, RTL Hebrew with LTR math / code, copy buttons, sanitized
 node web_client\check_web_autonomy.js              # Step 83: local-first autonomy (no Gemini, source badges), the planner, auto-memory, the storage meter
+node web_client\check_web_telemetry.js             # Step 86: @sys locally (0 Gemini calls), whole-percent browser battery, native-only media, no leaks, the HUD card
 node persona-tests\check_web_rich.js               # Step 82: rich_text.js against the shared rich_text cases
 node web_client\check_web_accounts.js              # Step 75: sign-in screen, registration rules, PBKDF2 records, legacy import, isolation, sign-out
 node web_client\check_web_memory_hub.js            # Step 74: status badges, lossless queue via Firebase, dashboard, search, backup/restore, focus sync
