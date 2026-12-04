@@ -228,7 +228,7 @@
   // --- Skills ---------------------------------------------------------------------------------------
 
   // The skills this build has code for; a newer registry's other skills stay hidden until the app updates.
-  const IMPLEMENTED = ["vault", "phone", "translate", "calc", "lesson_summarizer", "code_vault", "sys"];
+  const IMPLEMENTED = ["vault", "phone", "translate", "calc", "lesson_summarizer", "code_vault", "sys", "wifi"];
   const skills = (reg) => (reg || registry()).skills.filter((s) => IMPLEMENTED.includes(s.id));
   const byId = (id, reg) => skills(reg).find((s) => s.id === id) || null;
   const name = (skill, language) => (language === "ENGLISH" ? skill.name_en : skill.name_he);
@@ -308,6 +308,8 @@
       if (phone && phoneAuto(stripped, normalized, phone)) return decision("phone", stripped, false, false, true);
       // The device's own state or its music ("מה מצב הסוללה?", "שיר הבא") - @sys, on the device (Step 86).
       if (byId("sys", reg) && sysWanted(stripped, reg)) return decision("sys", stripped, false, false, true);
+      // The device's own network: its password, the saved vault, nearby networks, who's connected - @wifi (Step 91).
+      if (byId("wifi", reg) && wifiWanted(stripped, reg)) return decision("wifi", stripped, false, false, true);
       // A message that starts with a translate command and has text to translate (Step 63).
       if (byId("translate", reg)) {
         const request = translateRequest(message, reg);
@@ -335,6 +337,7 @@
     if (skillId === "lesson_summarizer") return { text: activatedText(skillId, language, reg), sources: [] }; // (the chat model's work)
     if (skillId === "code_vault") return codeAnswer(query, language, reg);
     if (skillId === "sys") return sysAnswer(query, language, { device: "desktop" }, null, reg); // (the app passes its own)
+    if (skillId === "wifi") return wifiAnswer(query, language, { device: "web" }, reg); // the browser can't read the radio
     return reply(search(query, skill.search, v), skill, v, language);
   }
 
@@ -1799,7 +1802,7 @@
     return lines;
   }
 
-  function wifiLines(snapshot, language, reg) {
+  function sysWifiLines(snapshot, language, reg) {  // the @sys "wifi" metric (Step 88); @wifi's wifiLines is separate
     if (!("wifi" in snapshot)) return [];
     const w = snapshot.wifi;
     if (!isSet(w)) return [sysText("wifi", language, reg, { state: sysText("na_hw", language, reg) })];
@@ -1894,7 +1897,7 @@
     return lines;
   }
 
-  const METRIC_LINES = { thermal: thermalLines, gpu: gpuLines, swap: swapLines, wifi: wifiLines, bluetooth: bluetoothLines,
+  const METRIC_LINES = { thermal: thermalLines, gpu: gpuLines, swap: swapLines, wifi: sysWifiLines, bluetooth: bluetoothLines,
     cellular: cellularLines, radios: radiosLines, display: displayLines, audio: audioLines, device: deviceLines };
 
   /** A HUD card's body: the lines of [metrics] alone, without the head, the web note and the privacy line. */
@@ -2004,6 +2007,248 @@
     return { text: sysLines(snapshot, metrics, language, reg).join("\n"), sources: [], action: null };
   }
 
+  // --- @wifi (Step 91): passive Wi-Fi & network - a port of skills.py's wifi_* (the shared "wifi" cases pin it) --------
+
+  const wifiConfig = (reg) => byId("wifi", reg).wifi;
+
+  function wifiText(key, language, reg, values) {
+    let line = wifiConfig(reg).texts[language === "ENGLISH" ? "ENGLISH" : "HEBREW"][key];
+    for (const [k, v] of Object.entries(values || {})) line = line.split(`{${k}}`).join(String(v));
+    return line;
+  }
+
+  function wifiIntent(message, reg) {
+    const cfg = wifiConfig(reg);
+    const padded = ` ${norm(message)} `;
+    const hit = (key) => cfg.intents[key].some((p) => padded.includes(` ${norm(p)} `));
+    if (hit("status")) return { metrics: [...cfg.metrics] };
+    return { metrics: cfg.metrics.filter((m) => hit(m)) };
+  }
+
+  function wifiWanted(message, reg) {
+    return wifiIntent(message, reg).metrics.length > 0;
+  }
+
+  function signalBars(dbm, reg) {
+    if (!isSet(dbm)) return 0;
+    for (const [threshold, bars] of wifiConfig(reg).signal_bars) if (Math.trunc(dbm) >= threshold) return bars;
+    return 0;
+  }
+
+  function signalLevel(dbm, reg) {
+    if (!isSet(dbm)) return "weak";
+    for (const [threshold, level] of wifiConfig(reg).signal_levels) if (Math.trunc(dbm) >= threshold) return level;
+    return "weak";
+  }
+
+  function signalPctFromDbm(dbm) {
+    if (!isSet(dbm)) return null;
+    return Math.max(0, Math.min(100, 2 * (Math.trunc(dbm) + 100)));
+  }
+
+  function macClean(mac) {
+    return String(mac || "").toUpperCase().split("").filter((c) => "0123456789ABCDEF".includes(c)).join("");
+  }
+
+  function ouiVendor(mac, reg) {
+    const hex = macClean(mac);
+    if (hex.length < 6) return null;
+    return wifiConfig(reg).oui[hex.slice(0, 6)] || null;
+  }
+
+  function maskSecret(secret, reg) {
+    const cfg = wifiConfig(reg);
+    return secret ? cfg.mask_char.repeat(cfg.mask_len) : "";
+  }
+
+  const rssiWeight = (dbm) => (isSet(dbm) ? Math.max(0, Math.trunc(dbm) + 100) : 10);
+
+  function channelScores(networks, band, reg) {
+    const cfg = wifiConfig(reg);
+    let candidates = band === "2.4" ? cfg.channels_24 : cfg[`channels_${band.replace(".", "")}`];
+    if (!candidates) {
+      candidates = [...new Set(networks.filter((n) => n.band === band && n.channel).map((n) => Math.trunc(n.channel)))].sort((a, b) => a - b);
+    }
+    const here = networks.filter((n) => n.band === band && n.channel);
+    const scores = {};
+    for (const c of candidates) {
+      scores[c] = here.filter((n) => (band === "2.4" ? Math.abs(Math.trunc(n.channel) - c) <= 4 : Math.trunc(n.channel) === c))
+        .reduce((s, n) => s + rssiWeight(n.rssi_dbm), 0);
+    }
+    return scores;
+  }
+
+  function bestChannel(networks, band, reg) {
+    const scores = channelScores(networks, band, reg);
+    const channels = Object.keys(scores).map(Number);
+    if (!channels.length) return null;
+    channels.sort((a, b) => (scores[a] - scores[b]) || (a - b));
+    return channels[0];
+  }
+
+  function evilTwins(networks) {
+    const bySsid = {};
+    for (const n of networks) {
+      const ssid = (n.ssid || "").trim();
+      if (ssid) (bySsid[ssid] = bySsid[ssid] || []).push(n);
+    }
+    const twins = [];
+    for (const [ssid, group] of Object.entries(bySsid)) {
+      const bssids = new Set(group.filter((n) => n.bssid).map((n) => macClean(n.bssid)));
+      const opens = group.map((n) => Boolean(n.open));
+      if ((opens.some(Boolean) && bssids.size >= 2) || (opens.some(Boolean) && !opens.every(Boolean))) twins.push(ssid);
+    }
+    return twins.sort();
+  }
+
+  function savedBySsid(saved) {
+    const index = {};
+    for (const p of saved || []) {
+      const ssid = (p.ssid || "").trim();
+      if (ssid) index[ssid] = p;
+    }
+    return index;
+  }
+
+  function crossMatch(scan, saved) {
+    const index = savedBySsid(saved);
+    return scan.map((n) => {
+      const profile = index[(n.ssid || "").trim()];
+      return { ...n, known: Boolean(profile), password: profile ? (profile.password ?? null) : null };
+    });
+  }
+
+  function wifiObservation(net, nowUtc, lat = null, lon = null, geoSource = null) {
+    const band = net.band;
+    let channel = net.channel;
+    let freq = isSet(net.frequency_mhz) ? net.frequency_mhz : null;
+    if (freq === null && band && channel) {
+      channel = Math.trunc(channel);
+      if (band === "2.4") freq = channel < 14 ? 2407 + channel * 5 : 2484;
+      else if (band === "5") freq = 5000 + channel * 5;
+      else if (band === "6") freq = 5950 + channel * 5;
+    }
+    return { bssid: macClean(net.bssid) || null, ssid: (net.ssid || "").trim() || null,
+      rssi_dbm: isSet(net.rssi_dbm) ? net.rssi_dbm : null, frequency_mhz: freq, band: band || null,
+      security: net.security || (net.open ? "open" : null), first_seen_utc: nowUtc, last_seen_utc: nowUtc,
+      lat, lon, geo_source: geoSource };
+  }
+
+  function mergeObservations(existing, networks, nowUtc, lat = null, lon = null, geoSource = null) {
+    const index = {};
+    for (const rec of existing) if (rec.bssid) index[rec.bssid] = rec;
+    for (const net of networks) {
+      const bssid = macClean(net.bssid) || null;
+      if (bssid === null) continue;
+      const fresh = wifiObservation(net, nowUtc, lat, lon, geoSource);
+      const old = index[bssid];
+      if (!old) {
+        existing.push(fresh);
+        index[bssid] = fresh;
+      } else {
+        old.last_seen_utc = nowUtc;
+        old.rssi_dbm = fresh.rssi_dbm;
+        old.security = fresh.security || old.security;
+        if (lat !== null) { old.lat = lat; old.lon = lon; old.geo_source = geoSource; }
+      }
+    }
+    return existing;
+  }
+
+  function activeLines(snapshot, language, reg) {
+    const a = snapshot.active;
+    if (!a) return [wifiText("disconnected", language, reg)];
+    let pct = isSet(a.signal_pct) ? a.signal_pct : signalPctFromDbm(a.rssi_dbm);
+    const lines = [wifiText("connected", language, reg, { ssid: a.ssid || wifiText("hidden_ssid", language, reg),
+      band: a.band || "?", channel: isSet(a.channel) ? a.channel : "?", signal: isSet(pct) ? pct : "?",
+      rssi: isSet(a.rssi_dbm) ? a.rssi_dbm : "?" })];
+    if (a.auth || a.cipher) lines.push(wifiText("security", language, reg, { auth: a.auth || "?", cipher: a.cipher || "?" }));
+    if ("password" in a) lines.push(a.password ? wifiText("password", language, reg, { password: a.password }) : wifiText("password_none", language, reg));
+    if (a.phy) lines.push(wifiText("phy", language, reg, { value: a.phy }));
+    if (isSet(a.rx_mbps) && isSet(a.tx_mbps)) lines.push(wifiText("rates", language, reg, { rx: a.rx_mbps, tx: a.tx_mbps }));
+    if (a.ip) lines.push(wifiText("ipline", language, reg, { ip: a.ip }));
+    const tail = [];
+    if (a.gateway) tail.push(wifiText("gateway", language, reg, { gateway: a.gateway }));
+    if (a.dns) {
+      const dns = Array.isArray(a.dns) ? a.dns.join(", ") : a.dns;
+      if (dns) tail.push(wifiText("dns", language, reg, { value: dns }));
+    }
+    if (tail.length) lines.push(tail.join(" · "));
+    return lines;
+  }
+
+  function savedLines(snapshot, language, reg) {
+    const saved = snapshot.saved;
+    if (!saved || !saved.length) return [wifiText("saved_empty", language, reg)];
+    const limit = wifiConfig(reg).list_limit;
+    const lines = [wifiText("saved_head", language, reg, { n: saved.length })];
+    for (const p of saved.slice(0, limit)) {
+      const password = p.password || wifiText("saved_none_pw", language, reg);
+      lines.push(wifiText("saved_row", language, reg, { ssid: p.ssid || "?", password, auth: p.auth || "?" }));
+    }
+    if (saved.length > limit) lines.push(wifiText("more", language, reg, { n: saved.length - limit }));
+    return lines;
+  }
+
+  function scanLines(snapshot, language, reg) {
+    const scan = crossMatch(snapshot.scan || [], snapshot.saved || []);
+    if (!scan.length) return [wifiText("scan_empty", language, reg)];
+    const limit = wifiConfig(reg).list_limit;
+    const ordered = [...scan].sort((a, b) => (isSet(b.rssi_dbm) ? b.rssi_dbm : -999) - (isSet(a.rssi_dbm) ? a.rssi_dbm : -999));
+    const lines = [wifiText("scan_head", language, reg, { n: scan.length })];
+    for (const n of ordered.slice(0, limit)) {
+      let pct = isSet(n.signal_pct) ? n.signal_pct : signalPctFromDbm(n.rssi_dbm);
+      const security = n.open ? wifiText("open_net", language, reg) : (n.security || wifiText("secured_net", language, reg));
+      const key = n.known ? "scan_row_known" : "scan_row";
+      lines.push(wifiText(key, language, reg, { ssid: n.ssid || wifiText("hidden_ssid", language, reg),
+        band: n.band || "?", channel: isSet(n.channel) ? n.channel : "?", signal: isSet(pct) ? pct : "?",
+        rssi: isSet(n.rssi_dbm) ? n.rssi_dbm : "?", security }));
+    }
+    for (const band of ["2.4", "5", "6"]) {
+      const channel = bestChannel(scan, band, reg);
+      if (channel !== null && scan.some((n) => n.band === band)) lines.push(wifiText("best_channel", language, reg, { band, channel }));
+    }
+    const twins = evilTwins(scan);
+    if (twins.length) lines.push(wifiText("evil_twin", language, reg, { names: twins.join(", ") }));
+    return lines;
+  }
+
+  function devicesLines(snapshot, language, reg) {
+    const devices = snapshot.devices;
+    if (!devices || !devices.length) return [wifiText("devices_empty", language, reg)];
+    const limit = wifiConfig(reg).device_limit;
+    const lines = [wifiText("devices_head", language, reg, { n: devices.length })];
+    for (const d of devices.slice(0, limit)) {
+      const vendor = d.vendor || ouiVendor(d.mac, reg) || wifiText("device_unknown_vendor", language, reg);
+      lines.push(wifiText("device_row", language, reg, { ip: d.ip || "?", vendor, host: d.hostname || "" }).replace(/\s+$/, ""));
+    }
+    return lines;
+  }
+
+  const WIFI_METRIC_LINES = { active: activeLines, saved: savedLines, scan: scanLines, devices: devicesLines };
+
+  function wifiLines(snapshot, metrics, language, reg) {
+    const device = snapshot.device || "desktop";
+    const lines = [wifiText("head", language, reg, { device: wifiText(`device_${device}`, language, reg) })];
+    for (const metric of metrics) if (WIFI_METRIC_LINES[metric]) lines.push(...WIFI_METRIC_LINES[metric](snapshot, language, reg));
+    lines.push(wifiText("passive_note", language, reg));
+    lines.push(wifiText("privacy", language, reg));
+    return lines;
+  }
+
+  function wifiCardLines(snapshot, metrics, language, reg) {
+    return wifiLines(snapshot, metrics, language, reg).slice(1, -2);
+  }
+
+  function wifiAnswer(query, language, snapshot, reg) {
+    if (snapshot.device === "web") {
+      return { text: wifiText("head", language, reg, { device: wifiText("device_web", language, reg) }) + "\n"
+        + wifiText("web_note", language, reg), sources: [], action: null };
+    }
+    const metrics = wifiIntent(query, reg).metrics.length ? wifiIntent(query, reg).metrics : [...wifiConfig(reg).metrics];
+    return { text: wifiLines(snapshot, metrics, language, reg).join("\n"), sources: [], action: null };
+  }
+
   window.FlomaSkills = {
     norm, variants, levenshtein, analyze, search, reply, resolve, answer, activatedText, mentionMatches, mentionToken,
     findNumber, phoneInfo, phoneMatches, translateRequest, translateCaption, translateText, textLanguage,
@@ -2014,6 +2259,9 @@
     codeAnswer, codeText, answersOnActivate,
     sysConfig, sysText, sysIntent, sysWanted, batteryReading, batteryParts, batteryText, signedUnits, tenths, litSegments,
     batteryLevel, batteryDelta, keepSamples, formatUptime, trackText, sysLines, sysAnswer, sysCardLines, groupDigits,
+    wifiConfig, wifiText, wifiIntent, wifiWanted, signalBars, signalLevel, signalPctFromDbm, macClean, ouiVendor,
+    maskSecret, channelScores, bestChannel, evilTwins, crossMatch, wifiObservation, mergeObservations, wifiLines,
+    wifiCardLines, wifiAnswer,
     skills, byId, name, description, text, vault: vaultData,
   };
 })();

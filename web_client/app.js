@@ -1454,7 +1454,7 @@
         lessonTurn = true;
       } else if (decision.skill || decision.deactivate) {
         sendSkill(trimmed, decision);
-        if (!explicit && decision.skill !== "sys") autoMemory(trimmed); // Step 86: telemetry never reaches the memory // an exam date or a weak topic is kept whichever skill answers
+        if (!explicit && decision.skill !== "sys" && decision.skill !== "wifi") autoMemory(trimmed); // Steps 86/91: device state never reaches the memory // an exam date or a weak topic is kept whichever skill answers
         return;
       }
     }

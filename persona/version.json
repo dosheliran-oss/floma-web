@@ -1,19 +1,19 @@
 {
- "app_version": "1.86.0",
- "engine_version": "de853879f299",
+ "app_version": "1.87.0",
+ "engine_version": "2f89d7ea7f8d",
  "bundle_format": 1,
  "files": {
   "sites_catalog.js": "7f9b2bfb5201c062fa68812356561230a475313cd25b286befcfb78629a569b8",
   "floma_platform.js": "0b6dff6e6e634b59cf8d234f7294fc5f61d66763520189ebe7775b0cbb31b4f8",
   "personas.js": "76720a2a259dc6e38665c5807b24906f3e6a0627603f7bd7561c4010d80208c6",
-  "system_guide.js": "9cf4d1838646e034bb7dd0bf6cf9bd58bf464a512a14d5371bad1d729a19bd44",
-  "skills_registry.js": "3dd698de7681d15b92b3d5d164c464fadc281bd6f0edd530586103ebef1e0fb5",
+  "system_guide.js": "88e91744f1387ed6058259c5fad0d643b8337915a0b2a2b78f3e1e728a5facd0",
+  "skills_registry.js": "bf2a9f9eb1f910b3781df9d638eec2bb52668a4b31f4dbf2b8f9abc7c3035d3a",
   "knowledge_vault.js": "a2dd6cc98c9b4e898771a7c27d488531fb0f2fd47e2d41a0635b5d563afdaf32",
   "code_vault.json": "a94a1d4b3c60d2ba5d4cdd44446e544872cb6159c023ec901a1752fd7a18428c"
  },
  "catalog_json": "001a364dd9ee9fa5020ff1ec2960ecef1e6764222559c3d178185d9a8ab174fe",
  "site_url": "https://dosheliran-oss.github.io/floma-web/",
- "android_apk_url": "https://github.com/dosheliran-oss/floma-web/releases/download/v1.86.0/FlomaAndroid-v1.86.0.apk",
- "windows_exe_url": "https://github.com/dosheliran-oss/floma-web/releases/download/v1.86.0/FlomaPCCompanion.exe",
- "web_build": "1.86.0-de853879f299-86931ce9"
+ "android_apk_url": "https://github.com/dosheliran-oss/floma-web/releases/download/v1.87.0/FlomaAndroid-v1.87.0.apk",
+ "windows_exe_url": "https://github.com/dosheliran-oss/floma-web/releases/download/v1.87.0/FlomaPCCompanion.exe",
+ "web_build": "1.87.0-2f89d7ea7f8d-a0f42c1e"
 }
