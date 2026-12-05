@@ -4612,5 +4612,103 @@ window.FLOMA_SKILLS = {
     "meter_full": "⛔ Almost full"
    }
   }
+ },
+ "modes": {
+  "_comment": "Step 92: the two local intelligence modes (modes.py-free; shared routing in skills.py flash_plan / flash_synthesize, ported to skills.js and Skills.kt, pinned by the \"modes\" cases). Flash-Light is the existing lightweight behaviour (direct answers, local math / model, @skills only). Flash is autonomous and needs NO Gemini key: flash_plan decomposes a natural-language message into independent sub-tasks by reusing the already-shared per-skill detectors (sys_wanted, wifi_wanted, calc.auto / tutor, the phone and translate detectors, the vault triggers) on each clause, plus a \"knowledge\" task for a factual question no skill covers; the app runs the independent skills in parallel (ThreadPoolExecutor on the PC, Promise.all on the web, coroutines awaitAll on Android) and flash_synthesize combines them into one structured step-by-step bubble - deterministic, so a local LLM is optional (used only to smooth the prose when one is installed). The knowledge connector is stateless and keyless (Wikipedia REST summary and DuckDuckGo's Instant Answer API): ephemeral in-memory HTTP, cookies off, no disk cache, the raw payload purged after the concise summary is extracted. Flash bubbles are local - never in the model's history, the memory ledger or Firebase.",
+  "default": "flash_light",
+  "ids": [
+   "flash_light",
+   "flash"
+  ],
+  "max_parallel": 4,
+  "max_clauses": 6,
+  "question_words": {
+   "HEBREW": [
+    "מה",
+    "מהו",
+    "מהי",
+    "מיהו",
+    "מי",
+    "איפה",
+    "היכן",
+    "מתי",
+    "כמה",
+    "למה",
+    "מדוע",
+    "איך",
+    "כיצד",
+    "האם",
+    "איזה",
+    "איזו"
+   ],
+   "ENGLISH": [
+    "what",
+    "who",
+    "where",
+    "when",
+    "why",
+    "how",
+    "which",
+    "is",
+    "are",
+    "does",
+    "do",
+    "can",
+    "whats"
+   ]
+  },
+  "clause_marks": [
+   ", ",
+   "، ",
+   "? ",
+   "?\n"
+  ],
+  "knowledge": {
+   "wikipedia": {
+    "HEBREW": "https://he.wikipedia.org/api/rest_v1/page/summary/{q}",
+    "ENGLISH": "https://en.wikipedia.org/api/rest_v1/page/summary/{q}"
+   },
+   "duckduckgo": "https://api.duckduckgo.com/?q={q}&format=json&no_html=1&no_redirect=1&t=floma",
+   "wikipedia_search": {
+    "HEBREW": "https://he.wikipedia.org/w/api.php?action=opensearch&limit=1&format=json&search={q}",
+    "ENGLISH": "https://en.wikipedia.org/w/api.php?action=opensearch&limit=1&format=json&search={q}"
+   }
+  },
+  "texts": {
+   "HEBREW": {
+    "label_flash_light": "Flash-Light",
+    "label_flash": "Flash",
+    "desc_flash_light": "קל ומהיר: תשובות ישירות, מתמטיקה ומודל מקומי, ומיומנויות רק עם @ או מעבר מפורש.",
+    "desc_flash": "אוטונומי: מפרק את הבקשה, מריץ כמה מיומנויות במקביל ומסכם - הכול מקומי, בלי מפתח Gemini.",
+    "intro": "⚡ הנה מה שבדקתי (מקומית, במקביל):",
+    "intro_single": "⚡",
+    "knowledge_label": "🌐 ידע",
+    "knowledge_none": "לא מצאתי מידע ציבורי על זה. אפשר לנסח אחרת או לשאול מיומנות מסוימת.",
+    "chat_label": "💬 תשובה",
+    "synth_note": "סיכום מקומי של {n} מיומנויות שרצו במקביל - 0 טוקנים, בלי Gemini.",
+    "synth_note_one": "מקומי - 0 טוקנים, בלי Gemini.",
+    "flash_badge": "⚡ Flash",
+    "mode_tooltip": "מצב בינה: Flash-Light (קל) או Flash (אוטונומי, רב-מיומנויות, בלי מפתח)",
+    "knowledge_source": "מקור: {source}",
+    "polish_prompt": "נסח מחדש את הסיכום הבא לתשובה אחת זורמת וברורה בעברית, בלי לאבד אף עובדה, מספר או שלב:"
+   },
+   "ENGLISH": {
+    "label_flash_light": "Flash-Light",
+    "label_flash": "Flash",
+    "desc_flash_light": "Light and fast: direct answers, local math and model, and skills only with @ or an explicit switch.",
+    "desc_flash": "Autonomous: decomposes the request, runs several skills in parallel and synthesizes - all local, no Gemini key.",
+    "intro": "⚡ Here's what I checked (locally, in parallel):",
+    "intro_single": "⚡",
+    "knowledge_label": "🌐 Knowledge",
+    "knowledge_none": "I couldn't find public info on that. Try rephrasing or asking a specific skill.",
+    "chat_label": "💬 Answer",
+    "synth_note": "A local synthesis of {n} skills run in parallel - 0 tokens, no Gemini.",
+    "synth_note_one": "Local - 0 tokens, no Gemini.",
+    "flash_badge": "⚡ Flash",
+    "mode_tooltip": "Intelligence mode: Flash-Light (light) or Flash (autonomous, multi-skill, no key)",
+    "knowledge_source": "source: {source}",
+    "polish_prompt": "Rewrite the following summary as one clear, flowing answer, without losing any fact, number or step:"
+   }
+  }
  }
 };

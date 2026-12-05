@@ -1442,6 +1442,15 @@
       // triggers fit a skill that finds something (when automatic switching is on) - answered here, 0 tokens.
       const decision = Skills.resolve(trimmed, state.activeSkill, state.settings.autoSwitchSkills !== false);
       const explicit = decision.activate || decision.deactivate; // an @ mention or a "switch to" phrase
+      // Step 92: Flash mode decomposes a natural-language message into several skills, runs them in parallel
+      // (Promise.all) and synthesizes one local bubble - no Gemini key. An @skill or Flash-Light is unchanged.
+      if (!explicit && Skills.normalizeMode(state.settings.mode) === "flash") {
+        const plan = Skills.flashPlan(trimmed);
+        if (Skills.flashEngages(plan)) {
+          runFlash(trimmed, plan);
+          return;
+        }
+      }
       // Step 83: a compound message is split and its local parts run here - before an automatic skill switch.
       const tasks = explicit ? null : Skills.planTasks(trimmed);
       if (tasks) {
@@ -1959,6 +1968,69 @@
   }
 
   /** @sys on the web: the browser's card, "open Spotify" opens its web player, other media actions say why not. */
+  /**
+   * @modes - Flash (Step 92): decompose, run the independent skills in parallel (Promise.all), synthesize one local
+   * bubble. All local - never a Gemini call, never in the model's history, the memory or Firebase.
+   */
+  async function runFlash(message, plan) {
+    addMessage({ role: "user", text: message, local: true });
+    setThinking(true);
+    try {
+      const results = await Promise.all(plan.tasks.map(async (task) => ({
+        skill: task.skill, query: task.query, text: await flashTask(task.skill, task.query),
+      })));
+      const text = Skills.flashSynthesize(results.filter((r) => r.text), lang());
+      setThinking(false);
+      addMessage({ role: "assistant", text, sources: [], local: true, skill: "flash" });
+      setEmotion(Core.avatarFor("action_done"));
+    } catch (e) {
+      setThinking(false);
+      addMessage({ role: "assistant", text: Skills.modeText("knowledge_none", lang()), local: true, skill: "flash" });
+    }
+  }
+
+  async function flashTask(skill, query) {
+    try {
+      if (skill === "sys") return Skills.sysAnswer(query, lang(), await browserSnapshot()).text;
+      if (skill === "wifi") return Skills.wifiAnswer(query, lang(), { device: "web" }).text;
+      if (skill === "knowledge") {
+        const found = await fetchKnowledge(query);
+        return found ? `${found.text}\n${Skills.modeText("knowledge_source", lang(), { source: found.source })}`
+          : Skills.modeText("knowledge_none", lang());
+      }
+      if (skill === "translate") return ""; // the web translates with Gemini; keyless Flash leaves it out
+      const answer = Skills.answer(skill, query, lang());
+      if (skill === "calc" && !answer.copy) return ""; // the local solver couldn't compute this one
+      return answer.text;
+    } catch (e) {
+      return "";
+    }
+  }
+
+  /** Stateless, keyless knowledge: Wikipedia summary + DuckDuckGo IA, cookies omitted, no cache, payload purged. */
+  async function fetchKnowledge(question) {
+    const cfg = Skills.modesConfig().knowledge;
+    const langKey = lang() === "ENGLISH" ? "ENGLISH" : "HEBREW";
+    const opts = { credentials: "omit", cache: "no-store", headers: { Accept: "application/json" } };
+    const trim = (s) => {
+      const text = (s || "").split(/\s+/).filter(Boolean).join(" ");
+      return text.length <= 600 ? text : `${text.slice(0, 600).replace(/\s+\S*$/, "")} …`;
+    };
+    try {
+      const subject = question.replace(/[?؟.!]+$/, "").trim();
+      const search = await fetch(cfg.wikipedia_search[langKey].replace("{q}", encodeURIComponent(subject)), opts).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const title = Array.isArray(search) && search[1] && search[1][0] ? search[1][0] : subject;
+      const summary = await fetch(cfg.wikipedia[langKey].replace("{q}", encodeURIComponent(title.replace(/ /g, "_"))), opts).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (summary && summary.type !== "disambiguation" && (summary.extract || "").trim()) {
+        return { text: trim(summary.extract), source: `Wikipedia — ${summary.title || ""}`.trim() };
+      }
+      const ddg = await fetch(cfg.duckduckgo.replace("{q}", encodeURIComponent(question)), opts).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const abstract = ddg && (ddg.AbstractText || ddg.Answer || ddg.Definition);
+      if (abstract) return { text: trim(abstract), source: (ddg.AbstractSource || "DuckDuckGo") };
+    } catch (e) { /* no answer */ }
+    return null;
+  }
+
   function sendSys(query) {
     const intent = Skills.sysIntent(query);
     if (intent.action === "open_spotify") window.open(Skills.sysConfig().spotify.web, "_blank", "noopener");
@@ -2831,6 +2903,7 @@
     $("tobyAddonDesc").textContent = profile.description[lang()] || profile.description.HEBREW;
     $("tobyAddonArt").src = `${AVATAR_DIR}${Core.avatarImage("HAPPY", "toby")}`;
     fillPersonaToggle();
+    fillModeToggle();
   }
 
   /** The top bar's quick "פלומה | טובי" switch (Floma first; the Settings switch does the same). */
@@ -2849,6 +2922,34 @@
       button.addEventListener("click", () => switchPersona(id));
       return button;
     }));
+  }
+
+  /** Step 92: the intelligence-mode pill (Flash-Light / Flash) - in the header and (for narrow screens) in Settings. */
+  function fillModeToggle() {
+    const current = Skills.normalizeMode(state.settings.mode);
+    for (const toggleId of ["modeToggle", "modeToggleSettings"]) {
+      const toggle = $(toggleId);
+      if (!toggle) continue;
+      toggle.replaceChildren(...["flash_light", "flash"].map((id) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.mode = id;
+        button.setAttribute("role", "radio");
+        button.setAttribute("aria-checked", String(id === current));
+        button.textContent = Skills.modeLabel(id, lang());
+        button.title = Skills.modeText(id === "flash" ? "desc_flash" : "desc_flash_light", lang());
+        button.addEventListener("click", () => setMode(id));
+        return button;
+      }));
+    }
+    const hint = $("modeHint");
+    if (hint) hint.textContent = Skills.modeText(current === "flash" ? "desc_flash" : "desc_flash_light", lang());
+  }
+
+  function setMode(id) {
+    state.settings.mode = Skills.normalizeMode(id);
+    save(STORE.settings, state.settings);
+    fillModeToggle();
   }
 
   /** Both switches (Settings and the top bar) come here: the same chats, memory, name and art switch. */

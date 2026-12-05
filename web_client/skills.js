@@ -2249,8 +2249,94 @@
     return { text: wifiLines(snapshot, metrics, language, reg).join("\n"), sources: [], action: null };
   }
 
+  // --- @modes (Step 92): Flash-Light / Flash - a port of skills.py's mode & flash_* (the "modes" cases pin it) --------
+
+  const MODES = ["flash_light", "flash"];
+  const modesConfig = (reg) => (reg || registry()).modes;
+
+  function modeText(key, language, reg, values) {
+    let line = modesConfig(reg).texts[language === "ENGLISH" ? "ENGLISH" : "HEBREW"][key];
+    for (const [k, v] of Object.entries(values || {})) line = line.split(`{${k}}`).join(String(v));
+    return line;
+  }
+
+  function normalizeMode(mode) {
+    return MODES.includes(mode) ? mode : "flash_light";
+  }
+
+  function modeLabel(modeId, language, reg) {
+    return modeText(`label_${normalizeMode(modeId)}`, language, reg);
+  }
+
+  function flashClauses(message, reg) {
+    const cfg = modesConfig(reg);
+    let segments = [String(message || "").replace(/\r/g, "")];
+    for (const connector of autonomyConfig(reg).connectors.concat(cfg.clause_marks)) segments = splitOn(segments, connector);
+    return segments.map((s) => s.replace(/^[\s,.;?!،]+|[\s,.;?!،]+$/g, "")).filter((s) => s).slice(0, cfg.max_clauses);
+  }
+
+  function isQuestion(clause, reg) {
+    if (clause.includes("?") || clause.includes("؟")) return true;
+    const words = norm(clause).split(" ").filter(Boolean);
+    if (!words.length) return false;
+    const starters = new Set();
+    for (const lang of ["HEBREW", "ENGLISH"]) for (const w of modesConfig(reg).question_words[lang]) starters.add(norm(w));
+    return starters.has(words[0]);
+  }
+
+  function flashPlan(message, reg) {
+    const clauses = flashClauses(message, reg);
+    const tasks = [];
+    const seen = new Set();
+    const add = (skill, query) => { if (!seen.has(skill)) { seen.add(skill); tasks.push({ skill, query }); } };
+    const phone = byId("phone", reg);
+    const vaultSkill = byId("vault", reg);
+    for (const clause of clauses) {
+      const normalized = norm(clause);
+      let matched = false;
+      if (byId("sys", reg) && sysWanted(clause, reg)) { add("sys", clause); matched = true; }
+      if (byId("wifi", reg) && wifiWanted(clause, reg)) { add("wifi", clause); matched = true; }
+      if (byId("calc", reg) && (Calc.auto(clause, calcConfig(reg)) || tutorModules(clause, reg).length)) { add("calc", clause); matched = true; }
+      if (phone && phoneAuto(clause, normalized, phone)) { add("phone", clause); matched = true; }
+      if (byId("translate", reg)) {
+        const request = translateRequest(clause, reg);
+        if (request.command && request.text) { add("translate", clause); matched = true; }
+      }
+      if (vaultSkill && vaultSkill.auto_triggers.some((t) => normalized.includes(norm(t)))) { add("vault", clause); matched = true; }
+      if (!matched && isQuestion(clause, reg)) add("knowledge", clause);
+    }
+    return { tasks };
+  }
+
+  function flashEngages(plan) {
+    const t = plan.tasks;
+    return t.length >= 2 || (t.length === 1 && t[0].skill === "knowledge");
+  }
+
+  function skillLabel(skillId, language, reg) {
+    if (skillId === "knowledge") return modeText("knowledge_label", language, reg);
+    if (skillId === "chat") return modeText("chat_label", language, reg);
+    const sk = byId(skillId, reg);
+    return sk ? `${sk.icon} ${name(sk, language)}` : skillId;
+  }
+
+  function flashSynthesize(results, language, reg) {
+    const kept = results.filter((r) => (r.text || "").trim());
+    if (!kept.length) return modeText("knowledge_none", language, reg);
+    const many = kept.length > 1;
+    const lines = [modeText(many ? "intro" : "intro_single", language, reg)];
+    kept.forEach((r, idx) => {
+      const label = skillLabel(r.skill, language, reg);
+      const header = many ? `${idx + 1}. ${label}` : label;
+      lines.push(`\n${header}\n${r.text.trim()}`);
+    });
+    lines.push("\n" + (many ? modeText("synth_note", language, reg, { n: kept.length }) : modeText("synth_note_one", language, reg)));
+    return lines.join("\n").trim();
+  }
+
   window.FlomaSkills = {
     norm, variants, levenshtein, analyze, search, reply, resolve, answer, activatedText, mentionMatches, mentionToken,
+    modesConfig, modeText, normalizeMode, modeLabel, flashClauses, flashPlan, flashEngages, flashSynthesize, skillLabel,
     findNumber, phoneInfo, phoneMatches, translateRequest, translateCaption, translateText, textLanguage,
     calcAnswer, calcText, calcConfig, tutorModules, tutorWanted, tutorNotation, tutorRequest, tutorCaption, tutorText, tutorConfig,
     tutorSocratic, reasoningPlan, reasoningCaption, reasoningConfig, courseIds, lessonChip,
