@@ -34,6 +34,8 @@
   const Voice = window.FlomaVoice;
   const Docs = window.FlomaDocuments;
   const Skills = window.FlomaSkills;
+  // Step 99: "android" with the native bridge, "android_browser" in a phone's browser, else "web".
+  const PLATFORM = Skills.webPlatform({ bridge: window.FlomaAndroid, userAgent: navigator.userAgent });
   // Step 75: each account keeps its own keys, settings and chats (the browser's first account keeps the old ones).
   const Account = window.FlomaAccount;
   const U = `floma.${Account.storagePrefix()}`;
@@ -80,7 +82,7 @@
       guideLoading: "טוען את המדריך…", sectionSites: "אתרים לשאילתות", sitesHint: "כששואלים על אחד האתרים האלה, אפליקציית המחשב שולפת את המידע מהאתר ועונה במודל המקומי - בלי טוקנים בענן. אפשר לשים {q} בכתובת במקום מילות החיפוש.",
       sitesNeedsDesktop: "בדפדפן אי אפשר לקרוא אתרים אחרים ישירות: התכונה פועלת באפליקציית המחשב (ובאנדרואיד דרכה).",
       sitesAdd: "הוסף", sitesUrl: "כתובת אתר", sitesName: "שם (לא חובה)", sitesBad: "זו לא כתובת אתר תקינה.", sitesNone: "עוד לא נוספו אתרים.", sitesRemove: "הסרה", confirmRemoveKey: "למחוק את המפתח מהדפדפן הזה?",
-      chats: "שיחות", newChat: "שיחה חדשה", untitled: "שיחה חדשה", deleteChat: "מחיקת השיחה",
+      chats: "שיחות", newChat: "שיחה חדשה", telemetryButton: "מדדי מכשיר", wifiButton: "רשת Wi-Fi", modeSwitch: "מצב חשיבה", untitled: "שיחה חדשה", deleteChat: "מחיקת השיחה",
       confirmDeleteChat: "למחוק את השיחה הזו?", noChats: "עוד אין שיחות קודמות.",
       notSaved: "ממתינה לשמירה בזיכרון",
       tobyAddon: "טובי (תוסף ליצן)",
@@ -156,7 +158,7 @@
       guideLoading: "Loading the guide…", sectionSites: "Custom query sites", sitesHint: "When you ask about one of these sites, the desktop app reads it and the local model answers - 0 cloud tokens. Put {q} in an address for the search words.",
       sitesNeedsDesktop: "A browser can't read other sites directly: this works in the desktop app (and on Android through it).",
       sitesAdd: "Add", sitesUrl: "Site address", sitesName: "Name (optional)", sitesBad: "That isn't a valid site address.", sitesNone: "No sites added yet.", sitesRemove: "Remove", confirmRemoveKey: "Remove the key from this browser?",
-      chats: "Chats", newChat: "New chat", untitled: "New chat", deleteChat: "Delete chat",
+      chats: "Chats", newChat: "New chat", telemetryButton: "Device metrics", wifiButton: "Wi-Fi network", modeSwitch: "Intelligence mode", untitled: "New chat", deleteChat: "Delete chat",
       confirmDeleteChat: "Delete this chat?", noChats: "No earlier chats yet.",
       notSaved: "Waiting to be saved to memory",
       tobyAddon: "Toby (jester add-on)",
@@ -1194,6 +1196,8 @@
     } else if (decision.skill === "sys") {
       sendSys(decision.query); // Step 86: the browser's own status - full telemetry is native-only
       return;
+    } else if (decision.skill === "wifi") {
+      addMessage({ role: "assistant", text: wifiHere(decision.query).text, sources: [], local: true, skill: "wifi" });
     } else {
       const answer = Skills.answer(decision.skill, decision.query, lang());
       // @phone's links get the launcher's badge and "copy the details" button (Step 61).
@@ -1945,6 +1949,10 @@
    * (the PC app and Android). Never stored, synced or sent to Gemini.
    */
   async function browserSnapshot() {
+    if (PLATFORM === "android") { // Step 99: the native bridge reads the real hardware
+      const native = Skills.bridgeSnapshot(window.FlomaAndroid, "getSystemTelemetry");
+      if (native) return native;
+    }
     const snap = { device: "web" };
     try {
       if (navigator.getBattery) {
@@ -1965,6 +1973,24 @@
       snap.display = { width: Math.round(screen.width * dpr), height: Math.round(screen.height * dpr) };
     }
     return snap;
+  }
+
+  /** Step 99: @wifi here - the native bridge's real snapshot, else the browser card (+ the Android app on phones). */
+  function wifiHere(query) {
+    if (PLATFORM === "android") {
+      const native = Skills.bridgeSnapshot(window.FlomaAndroid, "getWifiInfo");
+      if (native) return Skills.wifiAnswer(query, lang(), native);
+    }
+    const answer = Skills.wifiAnswer(query, lang(), { device: "web" });
+    return PLATFORM === "android_browser"
+      ? Object.assign({}, answer, { text: answer.text + "\n" + Skills.wifiText("android_app_note", lang()) }) : answer;
+  }
+
+  /** Step 99: the @sys card, with the Android app pointer when this is a phone's browser. */
+  function sysHere(query, snap) {
+    const answer = Skills.sysAnswer(query, lang(), snap);
+    return PLATFORM === "android_browser" && snap.device === "web"
+      ? Object.assign({}, answer, { text: answer.text + "\n" + Skills.sysText("android_app_note", lang()) }) : answer;
   }
 
   /** @sys on the web: the browser's card, "open Spotify" opens its web player, other media actions say why not. */
@@ -1991,8 +2017,8 @@
 
   async function flashTask(skill, query) {
     try {
-      if (skill === "sys") return Skills.sysAnswer(query, lang(), await browserSnapshot()).text;
-      if (skill === "wifi") return Skills.wifiAnswer(query, lang(), { device: "web" }).text;
+      if (skill === "sys") return sysHere(query, await browserSnapshot()).text;
+      if (skill === "wifi") return wifiHere(query).text;
       if (skill === "knowledge") {
         const found = await fetchKnowledge(query);
         return found ? `${found.text}\n${Skills.modeText("knowledge_source", lang(), { source: found.source })}`
@@ -2035,7 +2061,7 @@
     const intent = Skills.sysIntent(query);
     if (intent.action === "open_spotify") window.open(Skills.sysConfig().spotify.web, "_blank", "noopener");
     return browserSnapshot().then((snap) => {
-      const answer = Skills.sysAnswer(query, lang(), snap);
+      const answer = sysHere(query, snap);
       addMessage({ role: "assistant", text: answer.text, sources: [], local: true, skill: "sys" });
       setEmotion(Core.avatarFor("action_done"));
       return answer;
@@ -3512,6 +3538,17 @@
     $("mic").addEventListener("click", toggleDictation);
 
     $("openSettings").addEventListener("click", () => setDrawer(true));
+    // Step 99: the header's quick buttons - מדדי מכשיר (Settings → the HUD, refreshed) and רשת Wi-Fi (the card now).
+    $("openTelemetry").addEventListener("click", () => {
+      setDrawer(true);
+      refreshSysHud();
+      $("sysHud").scrollIntoView({ block: "center" });
+    });
+    $("openWifi").addEventListener("click", () => {
+      if (state.thinking) return;
+      addMessage({ role: "assistant", text: wifiHere("").text, sources: [], local: true, skill: "wifi" });
+      setEmotion(Core.avatarFor("action_done"));
+    });
     $("closeSettings").addEventListener("click", () => setDrawer(false));
     $("scrim").addEventListener("click", () => {
       if (!$("settings").hidden) setDrawer(false);

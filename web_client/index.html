@@ -10,12 +10,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Floma">
-  <meta name="floma-build" content="1.94.0-3ecb2d3031b9-55f707a8">
+  <meta name="floma-build" content="1.95.0-0b56d3035497-e0920e53">
   <title>Floma</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=71c418f008">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=5eefe63104">
-  <link rel="stylesheet" href="styles.css?v=0099c90be0">
+  <link rel="stylesheet" href="styles.css?v=04a56945b9">
   <!-- Step 82: math in replies (KaTeX, vendored - no CDN). -->
   <link rel="stylesheet" href="vendor/katex/katex.min.css?v=c81bdda724">
 </head>
@@ -56,6 +56,12 @@
       </div>
       <!-- The quick "פלומה | טובי" switch: the same switch as the one in Settings (filled by app.js). -->
       <div class="persona-toggle" id="personaToggle" role="radiogroup" data-i18n-label="personaSwitch"></div>
+      <!-- Step 99: the quick tools - the Flash-Light / Flash pill, מדדי מכשיר and רשת Wi-Fi (a second row on phones). -->
+      <div class="topbar-tools" id="topbarTools">
+        <div class="persona-toggle mode-toggle" id="modeToggle" role="radiogroup" data-i18n-label="modeSwitch"></div>
+        <button class="icon-button tool-button" id="openTelemetry" type="button" data-i18n-label="telemetryButton" data-i18n-title="telemetryButton"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 4a10 10 0 0 0-10 10c0 1.9.5 3.6 1.4 5.1l1.7-1A8 8 0 1 1 20 14c0 1.5-.4 2.8-1.1 4l1.7 1.1A10 10 0 0 0 12 4Zm4.2 4.4-5.6 5.1a2 2 0 1 0 2.8 2.8l4.2-6.5-1.4-1.4Z"/></svg></button>
+        <button class="icon-button tool-button" id="openWifi" type="button" data-i18n-label="wifiButton" data-i18n-title="wifiButton"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 18.5a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 0 1 0-3.5ZM12 13c2 0 3.8.8 5.1 2.1l-1.5 1.5A5.1 5.1 0 0 0 12 15.1c-1.4 0-2.7.6-3.6 1.5l-1.5-1.5A7.2 7.2 0 0 1 12 13Zm0-4.5c3.2 0 6.1 1.3 8.3 3.4l-1.5 1.5A9.6 9.6 0 0 0 12 10.6c-2.6 0-5 1-6.8 2.8l-1.5-1.5A11.7 11.7 0 0 1 12 8.5ZM12 4c4.5 0 8.5 1.8 11.5 4.7L22 10.2A14.2 14.2 0 0 0 12 6.1C8.1 6.1 4.6 7.6 2 10.2L.5 8.7C3.5 5.8 7.5 4 12 4Z"/></svg></button>
+      </div>
       <!-- Step 70: "סיכום שיחה" - this whole chat's facts into the memory now (and Firebase). -->
       <button class="chip-button" id="summarizeChat" type="button"><span aria-hidden="true">📝</span> <span id="summarizeLabel"></span></button>
       <!-- Step 60: the Skills panel (skills.js, persona/skills_registry.js). -->
@@ -368,7 +374,7 @@
   <!-- The Floma platform and its assistant personas, shared with Android and the desktop app. -->
   <script src="../persona/floma_platform.js?v=0b6dff6e6e"></script>
   <script src="../persona/personas.js?v=76720a2a25"></script>
-  <script src="../persona/system_guide.js?v=8652dc5f7e"></script>
+  <script src="../persona/system_guide.js?v=6611ac7aa7"></script>
   <script src="core.js?v=a3da26e327"></script>
   <script src="account.js?v=48513a5c52"></script>
   <script src="memory.js?v=6571e1a101"></script>
@@ -381,17 +387,17 @@
   <script src="voice.js?v=2f6dab09b6"></script>
   <script src="resource_guard.js?v=7aae5d2cb5"></script>
   <script src="documents.js?v=49f1dd2c9f"></script>
-  <script src="../persona/skills_registry.js?v=2c29c85191"></script>
+  <script src="../persona/skills_registry.js?v=2f7711f532"></script>
   <script src="../persona/knowledge_vault.js?v=a2dd6cc98c"></script>
   <script src="../persona/code_vault.js?v=17064a4ee1"></script>
   <script src="calc_academic.js?v=708925087c"></script>
-  <script src="skills.js?v=c4448ad1de"></script>
+  <script src="skills.js?v=f479fcbde4"></script>
   <script src="update.js?v=dc7b6934b3"></script>
   <!-- Step 82: Markdown + math in replies, offline: marked, DOMPurify and KaTeX (web_client/vendor), and rich_text.js. -->
   <script src="vendor/marked.umd.js?v=d7931d1cd7"></script>
   <script src="vendor/purify.min.js?v=40cff492b5"></script>
   <script src="vendor/katex/katex.min.js?v=e8d8855059"></script>
   <script src="rich_text.js?v=1585aff61f"></script>
-  <script src="app.js?v=0cb048fef3"></script>
+  <script src="app.js?v=771451a440"></script>
 </body>
 </html>

@@ -3509,6 +3509,7 @@ window.FLOMA_SKILLS = {
       "minutes": "{n} דק'",
       "privacy": "🔒 מקומי בלבד: לא נשמר בזיכרון, לא מסונכרן ולא נשלח ל-Gemini.",
       "web_note": "בדפדפן רואים רק מה שהדפדפן חושף. מדדי החומרה המלאים ושליטה במוזיקה - באפליקציית המחשב ובאנדרואיד.",
+      "android_app_note": "📱 זה דפדפן בטלפון אנדרואיד. אפליקציית Floma לאנדרואיד (APK) קוראת את הסוללה, הזיכרון, האחסון והאפליקציות המותקנות ישירות מהמכשיר.",
       "media_pause": "⏸ עצרתי את המוזיקה.",
       "media_play": "▶ המוזיקה ממשיכה.",
       "media_toggle": "⏯ נגן / השהה.",
@@ -3676,6 +3677,7 @@ window.FLOMA_SKILLS = {
       "minutes": "{n} min",
       "privacy": "🔒 Local only: never saved to memory, synced or sent to Gemini.",
       "web_note": "A browser shows only what it exposes. Full hardware telemetry and media control run in the PC app and on Android.",
+      "android_app_note": "📱 This is a browser on an Android phone. The Floma Android app (APK) reads the battery, memory, storage and installed apps straight from the device.",
       "media_pause": "⏸ Music paused.",
       "media_play": "▶ Music playing.",
       "media_toggle": "⏯ Play / pause.",
@@ -4050,6 +4052,15 @@ window.FLOMA_SKILLS = {
       "לאיזו רשת אני מחובר",
       "לאיזה רשת אני מחובר",
       "מה הרשת שלי",
+      "הרשת שאני מחובר",
+      "הרשת שאני מחוברת",
+      "הרשץ שאני מחובר",
+      "הרשץ שאני מחוברת",
+      "באיזו רשת אני",
+      "איזו רשת אני מחובר",
+      "לאיזו רשת אני מחוברת",
+      "לאיזה רשת אני מחוברת",
+      "מה הרשץ שלי",
       "פרטי החיבור",
       "wifi password",
       "whats the wifi password",
@@ -4057,6 +4068,9 @@ window.FLOMA_SKILLS = {
       "network password",
       "current network",
       "which network am i on",
+      "what network am i connected to",
+      "which wifi am i on",
+      "what wifi am i connected to",
       "connection details"
      ],
      "saved": [
@@ -4178,6 +4192,7 @@ window.FLOMA_SKILLS = {
       "refresh": "רענון",
       "wigle_token": "אסימון WiGLE (לא חובה)",
       "web_note": "בדפדפן אין גישה לרשת האלחוטית. הסיסמאות, הסריקה והמכשירים - באפליקציית המחשב ובאנדרואיד.",
+      "android_app_note": "📱 זה דפדפן בטלפון אנדרואיד. אפליקציית Floma לאנדרואיד (APK) מציגה את הרשת המחוברת, עוצמת האות, המהירות, הערוץ והרשתות בסביבה.",
       "more": "… ועוד {n}"
      },
      "ENGLISH": {
@@ -4234,6 +4249,7 @@ window.FLOMA_SKILLS = {
       "refresh": "Refresh",
       "wigle_token": "WiGLE token (optional)",
       "web_note": "A browser has no access to the Wi-Fi radio. Passwords, the scan and the devices run in the PC app and on Android.",
+      "android_app_note": "📱 This is a browser on an Android phone. The Floma Android app (APK) shows the connected network, signal, speed, channel and nearby networks.",
       "more": "… +{n} more"
      }
     },

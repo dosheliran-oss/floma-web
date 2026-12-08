@@ -2334,6 +2334,30 @@
     return lines.join("\n").trim();
   }
 
+  /**
+   * Step 99: which device this page runs on. "android" only when a native Floma bridge (window.FlomaAndroid) can
+   * really read the radio and the hardware; a plain Android browser is "android_browser" (still the browser's limits,
+   * plus a pointer to the Android app); anything else is "web". Pure, so the checks can pass a fake environment.
+   */
+  function webPlatform(env) {
+    const e = env || {};
+    const bridge = e.bridge;
+    if (bridge && typeof bridge.getWifiInfo === "function" && typeof bridge.getSystemTelemetry === "function") return "android";
+    if (/\bAndroid\b/i.test(String(e.userAgent || ""))) return "android_browser";
+    return "web";
+  }
+
+  /** Step 99: a snapshot from the native bridge (a JSON string), or null when it is missing or unreadable. */
+  function bridgeSnapshot(bridge, method) {
+    try {
+      if (!bridge || typeof bridge[method] !== "function") return null;
+      const snap = JSON.parse(bridge[method]());
+      return snap && typeof snap === "object" ? Object.assign(snap, { device: "android" }) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   window.FlomaSkills = {
     norm, variants, levenshtein, analyze, search, reply, resolve, answer, activatedText, mentionMatches, mentionToken,
     modesConfig, modeText, normalizeMode, modeLabel, flashClauses, flashPlan, flashEngages, flashSynthesize, skillLabel,
@@ -2347,7 +2371,7 @@
     batteryLevel, batteryDelta, keepSamples, formatUptime, trackText, sysLines, sysAnswer, sysCardLines, groupDigits,
     wifiConfig, wifiText, wifiIntent, wifiWanted, signalBars, signalLevel, signalPctFromDbm, macClean, ouiVendor,
     maskSecret, channelScores, bestChannel, evilTwins, crossMatch, wifiObservation, mergeObservations, wifiLines,
-    wifiCardLines, wifiAnswer,
+    wifiCardLines, wifiAnswer, webPlatform, bridgeSnapshot,
     skills, byId, name, description, text, vault: vaultData,
   };
 })();
